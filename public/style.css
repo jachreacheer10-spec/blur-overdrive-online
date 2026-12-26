@@ -735,5 +735,145 @@ kbd {
 
 .results-panel {
   width: 520px;
+  max-width: 94vw;
   text-align: center;
+}
+
+/* Mobile & Tablet Touch Controls */
+#game-screen {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.powerups-slots {
+  pointer-events: auto;
+}
+
+.slot {
+  cursor: pointer;
+}
+
+.touch-controls {
+  display: none;
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  right: 16px;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.touch-steer, .touch-actions, .touch-pedals {
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.touch-actions {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.touch-btn {
+  border: 2px solid rgba(0, 240, 255, 0.55);
+  background: rgba(8, 12, 22, 0.65);
+  color: #fff;
+  font-weight: 900;
+  border-radius: 14px;
+  backdrop-filter: blur(6px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-btn:active, .touch-btn.pressed {
+  background: rgba(0, 240, 255, 0.45);
+  transform: scale(0.95);
+}
+
+.steer-btn {
+  width: 72px;
+  height: 72px;
+  font-size: 1.8rem;
+}
+
+.gas-btn {
+  width: 82px;
+  height: 82px;
+  border-color: var(--green);
+  color: var(--green);
+  font-size: 1rem;
+}
+
+.brake-btn {
+  width: 72px;
+  height: 66px;
+  border-color: var(--pink);
+  color: var(--pink);
+  font-size: 0.9rem;
+}
+
+.fire-btn {
+  width: 164px;
+  height: 50px;
+  border-color: var(--amber);
+  background: rgba(255, 153, 0, 0.25);
+  color: #fef08a;
+  font-size: 1rem;
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 1024px) {
+  .touch-controls {
+    display: flex;
+  }
+  .hud-bottom-left {
+    bottom: auto;
+    top: 84px;
+    left: 14px;
+    width: 240px;
+  }
+  .hud-bottom-right {
+    bottom: auto;
+    top: 16px;
+    right: 14px;
+  }
+  .tachometer {
+    width: 78px;
+    height: 78px;
+  }
+  .tachometer span {
+    font-size: 1.25rem;
+  }
+  .hud-top-right {
+    top: 105px;
+    right: 14px;
+    width: 190px;
+  }
+}
+
+@media (max-width: 860px) {
+  .menu-grid, .lobby-body, .guide-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .aaa-panel {
+    padding: 18px 16px;
+  }
+  .logo-title {
+    font-size: 1.65rem;
+  }
+  .garage-showcase {
+    height: 185px;
+  }
+  .car-selector {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .lobby-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
 }

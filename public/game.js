@@ -257,6 +257,59 @@ window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
 });
 
+// Multi-touch controls for Phones & Tablets
+function bindTouchHold(btnId, keyCode) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  const press = (e) => {
+    e.preventDefault();
+    keys[keyCode] = true;
+    btn.classList.add('pressed');
+  };
+  const release = (e) => {
+    e.preventDefault();
+    keys[keyCode] = false;
+    btn.classList.remove('pressed');
+  };
+  btn.addEventListener('touchstart', press, { passive: false });
+  btn.addEventListener('touchend', release, { passive: false });
+  btn.addEventListener('touchcancel', release, { passive: false });
+  btn.addEventListener('mousedown', press);
+  btn.addEventListener('mouseup', release);
+  btn.addEventListener('mouseleave', release);
+}
+
+bindTouchHold('touch-left', 'KeyA');
+bindTouchHold('touch-right', 'KeyD');
+bindTouchHold('touch-gas', 'KeyW');
+bindTouchHold('touch-brake', 'KeyS');
+
+const touchFireBtn = document.getElementById('touch-fire');
+if (touchFireBtn) {
+  const triggerFire = (e) => {
+    e.preventDefault();
+    if (raceActive) fireActivePowerup();
+  };
+  touchFireBtn.addEventListener('touchstart', triggerFire, { passive: false });
+  touchFireBtn.addEventListener('mousedown', triggerFire);
+}
+
+// Tap any powerup slot to select (or fire if already active)
+document.querySelectorAll('#powerup-slots .slot').forEach((slotEl) => {
+  const onTap = (e) => {
+    e.preventDefault();
+    const idx = Number(slotEl.dataset.slot);
+    if (activeSlot === idx && raceActive) {
+      fireActivePowerup();
+    } else {
+      activeSlot = idx;
+      updatePowerupHUD();
+    }
+  };
+  slotEl.addEventListener('touchstart', onTap, { passive: false });
+  slotEl.addEventListener('click', onTap);
+});
+
 function createDecalTexture(bgHex, drawFn) {
   const c = document.createElement('canvas');
   c.width = 256;

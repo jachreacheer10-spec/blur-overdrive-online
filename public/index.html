@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>BLUR // OVERDRIVE — سباق القتال الاحترافي</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -278,6 +278,21 @@
           <div class="tach-ring"></div>
           <span id="hud-speed">0</span>
           <small>KM/H</small>
+        </div>
+      </div>
+
+      <!-- Mobile & Tablet Touch Controls -->
+      <div id="touch-controls" class="touch-controls">
+        <div class="touch-steer">
+          <button id="touch-left" class="touch-btn steer-btn" aria-label="يسار">◀</button>
+          <button id="touch-right" class="touch-btn steer-btn" aria-label="يمين">▶</button>
+        </div>
+        <div class="touch-actions">
+          <button id="touch-fire" class="touch-btn fire-btn">إطلاق</button>
+          <div class="touch-pedals">
+            <button id="touch-brake" class="touch-btn brake-btn">فرامل</button>
+            <button id="touch-gas" class="touch-btn gas-btn">تسارع</button>
+          </div>
         </div>
       </div>
     </div>
