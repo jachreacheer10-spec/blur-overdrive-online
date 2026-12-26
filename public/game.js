@@ -40,6 +40,10 @@ let selectedColor = '#00f0ff';
 let selectedCarId = 'apex';
 let myId = null;
 let currentRoom = null;
+let garageScene = null;
+let garageCam = null;
+let garageRenderer = null;
+let garageCarGroup = null;
 
 // Render Car Selector
 const carSelectorEl = document.getElementById('car-selector');
@@ -1223,7 +1227,6 @@ window.addEventListener('resize', () => {
 // ========================
 // LIVE 3D GARAGE SHOWCASE
 // ========================
-let garageScene, garageCam, garageRenderer, garageCarGroup = null;
 
 function initGaragePreview() {
   const canvas = document.getElementById('garage-canvas');
