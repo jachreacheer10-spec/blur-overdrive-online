@@ -1,0 +1,1298 @@
+const socket = io();
+
+// 5 Distinct Tiny Turbo Cars (Speed, Grip, Armor)
+const CAR_CATALOG = [
+  { id: 'apex', code: 'HOTROD', sub: 'هوت رود', speed: 85, grip: 85, armor: 80, maxSpeed: 1.18, accel: 0.030, turn: 0.044, maxHp: 100 },
+  { id: 'viper', code: 'CYBER POD', sub: 'سرعة قصوى', speed: 98, grip: 68, armor: 70, maxSpeed: 1.36, accel: 0.034, turn: 0.034, maxHp: 90 },
+  { id: 'touge', code: 'ROVER 6X6', sub: 'ثبات عالي', speed: 78, grip: 98, armor: 75, maxSpeed: 1.10, accel: 0.032, turn: 0.056, maxHp: 95 },
+  { id: 'titan', code: 'MONSTER BUS', sub: 'مدرّعة', speed: 74, grip: 72, armor: 100, maxSpeed: 1.05, accel: 0.025, turn: 0.036, maxHp: 145 },
+  { id: 'phantom', code: 'GALAXY UFO', sub: 'خفيف فائق', speed: 94, grip: 90, armor: 60, maxSpeed: 1.30, accel: 0.038, turn: 0.050, maxHp: 75 }
+];
+
+// UI Elements
+const screens = {
+  menu: document.getElementById('menu-screen'),
+  lobby: document.getElementById('lobby-screen'),
+  game: document.getElementById('game-screen'),
+  results: document.getElementById('results-screen')
+};
+
+const playerNameInput = document.getElementById('player-name');
+const roomCodeInput = document.getElementById('room-code-input');
+const maxPlayersSelect = document.getElementById('max-players-select');
+const menuError = document.getElementById('menu-error');
+const displayRoomCode = document.getElementById('display-room-code');
+const playersList = document.getElementById('players-list');
+const playerCountSpan = document.getElementById('player-count');
+const playerMaxSpan = document.getElementById('player-max');
+const trackSelect = document.getElementById('track-select');
+const lapsSelect = document.getElementById('laps-select');
+const lobbyMaxSelect = document.getElementById('lobby-max-select');
+const btnReady = document.getElementById('btn-ready');
+const btnStartRace = document.getElementById('btn-start-race');
+const btnBackLobby = document.getElementById('btn-back-lobby');
+const countdownOverlay = document.getElementById('countdown-overlay');
+const wreckBanner = document.getElementById('wreck-banner');
+const killFeed = document.getElementById('kill-feed');
+const guideModal = document.getElementById('guide-modal');
+
+let selectedColor = '#00f0ff';
+let selectedCarId = 'apex';
+let myId = null;
+let currentRoom = null;
+
+// Render Car Selector
+const carSelectorEl = document.getElementById('car-selector');
+function renderCarSelector() {
+  carSelectorEl.innerHTML = '';
+  CAR_CATALOG.forEach((car) => {
+    const card = document.createElement('div');
+    card.className = `car-card ${car.id === selectedCarId ? 'active' : ''}`;
+    card.innerHTML = `<div class="car-code">${car.code}</div><div class="car-sub">${car.sub}</div>`;
+    card.addEventListener('click', () => {
+      selectedCarId = car.id;
+      renderCarSelector();
+      updateCarStatsUI(car);
+      if (currentRoom) socket.emit('updatePlayerProfile', { carId: selectedCarId });
+    });
+    carSelectorEl.appendChild(card);
+  });
+}
+
+function updateCarStatsUI(car) {
+  document.getElementById('stat-speed').style.width = `${car.speed}%`;
+  document.getElementById('stat-speed-val').textContent = car.speed;
+  document.getElementById('stat-grip').style.width = `${car.grip}%`;
+  document.getElementById('stat-grip-val').textContent = car.grip;
+  document.getElementById('stat-armor').style.width = `${car.armor}%`;
+  document.getElementById('stat-armor-val').textContent = car.armor;
+  document.getElementById('garage-car-name').textContent = car.code;
+  document.getElementById('garage-car-badge').textContent = car.sub;
+  if (typeof updateGaragePreviewCar === 'function') updateGaragePreviewCar();
+}
+
+document.getElementById('btn-prev-car').addEventListener('click', () => {
+  const idx = CAR_CATALOG.findIndex((c) => c.id === selectedCarId);
+  const nextIdx = (idx - 1 + CAR_CATALOG.length) % CAR_CATALOG.length;
+  selectedCarId = CAR_CATALOG[nextIdx].id;
+  renderCarSelector();
+  updateCarStatsUI(CAR_CATALOG[nextIdx]);
+});
+
+document.getElementById('btn-next-car').addEventListener('click', () => {
+  const idx = CAR_CATALOG.findIndex((c) => c.id === selectedCarId);
+  const nextIdx = (idx + 1) % CAR_CATALOG.length;
+  selectedCarId = CAR_CATALOG[nextIdx].id;
+  renderCarSelector();
+  updateCarStatsUI(CAR_CATALOG[nextIdx]);
+});
+renderCarSelector();
+updateCarStatsUI(CAR_CATALOG[0]);
+
+// Guide Modal Controls
+document.getElementById('btn-open-guide').addEventListener('click', () => guideModal.classList.add('open'));
+document.getElementById('btn-close-guide').addEventListener('click', () => guideModal.classList.remove('open'));
+document.getElementById('btn-confirm-guide').addEventListener('click', () => guideModal.classList.remove('open'));
+
+// Color picker
+document.querySelectorAll('.color-dot').forEach((dot) => {
+  dot.addEventListener('click', () => {
+    document.querySelectorAll('.color-dot').forEach((d) => d.classList.remove('active'));
+    dot.classList.add('active');
+    selectedColor = dot.dataset.color;
+    if (typeof updateGaragePreviewCar === 'function') updateGaragePreviewCar();
+    if (currentRoom) socket.emit('updatePlayerProfile', { color: selectedColor });
+  });
+});
+
+function showScreen(name) {
+  Object.values(screens).forEach((s) => s.classList.remove('active'));
+  screens[name].classList.add('active');
+}
+
+document.getElementById('btn-create-room').addEventListener('click', () => {
+  const playerName = playerNameInput.value.trim() || 'KAI-01';
+  const maxPlayers = Number(maxPlayersSelect.value);
+  socket.emit('createRoom', { playerName, color: selectedColor, carId: selectedCarId, maxPlayers }, (res) => {
+    if (res.ok) {
+      myId = res.playerId;
+      currentRoom = res.room;
+      updateLobbyUI(res.room);
+      showScreen('lobby');
+    } else {
+      menuError.textContent = res.error;
+    }
+  });
+});
+
+document.getElementById('btn-join-room').addEventListener('click', () => {
+  const playerName = playerNameInput.value.trim() || 'KAI-01';
+  const code = roomCodeInput.value.trim();
+  if (!code) {
+    menuError.textContent = 'الرجاء إدخال كود الغرفة.';
+    return;
+  }
+  socket.emit('joinRoom', { code, playerName, color: selectedColor, carId: selectedCarId }, (res) => {
+    if (res.ok) {
+      myId = res.playerId;
+      currentRoom = res.room;
+      updateLobbyUI(res.room);
+      showScreen('lobby');
+    } else {
+      menuError.textContent = res.error;
+    }
+  });
+});
+
+document.getElementById('btn-copy-code').addEventListener('click', () => {
+  if (!currentRoom) return;
+  navigator.clipboard.writeText(currentRoom.code);
+  const btn = document.getElementById('btn-copy-code');
+  btn.textContent = 'تم النسخ';
+  setTimeout(() => (btn.textContent = 'نسخ'), 1500);
+});
+
+[trackSelect, lapsSelect, lobbyMaxSelect].forEach((sel) => {
+  sel.addEventListener('change', () => {
+    socket.emit('updateSettings', {
+      track: trackSelect.value,
+      laps: Number(lapsSelect.value),
+      maxPlayers: Number(lobbyMaxSelect.value)
+    });
+  });
+});
+
+btnReady.addEventListener('click', () => socket.emit('toggleReady'));
+btnStartRace.addEventListener('click', () => socket.emit('startRace'));
+btnBackLobby.addEventListener('click', () => socket.emit('returnToLobby'));
+
+function updateLobbyUI(room) {
+  currentRoom = room;
+  displayRoomCode.textContent = room.code;
+  playerCountSpan.textContent = room.players.length;
+  playerMaxSpan.textContent = room.maxPlayers;
+  trackSelect.value = room.track;
+  lapsSelect.value = String(room.laps);
+  lobbyMaxSelect.value = String(room.maxPlayers);
+
+  const isHost = room.hostId === myId;
+  trackSelect.disabled = !isHost;
+  lapsSelect.disabled = !isHost;
+  lobbyMaxSelect.disabled = !isHost;
+  btnStartRace.style.display = isHost ? 'block' : 'none';
+  btnBackLobby.style.display = isHost ? 'block' : 'none';
+
+  playersList.innerHTML = '';
+  room.players.forEach((p) => {
+    const car = CAR_CATALOG.find((c) => c.id === p.carId) || CAR_CATALOG[0];
+    const li = document.createElement('li');
+    li.innerHTML = `
+      <div class="player-tag">
+        <span class="player-color-box" style="background:${p.color}"></span>
+        <span>${p.name} <small style="color:#00f0ff;font-family:Orbitron">[${car.code}]</small></span>
+      </div>
+      <span class="${p.ready ? 'badge-ready' : 'badge-wait'}">${p.isHost ? 'HOST' : p.ready ? 'READY' : 'WAIT'}</span>
+    `;
+    playersList.appendChild(li);
+  });
+}
+
+socket.on('roomUpdate', updateLobbyUI);
+socket.on('backToLobby', (room) => {
+  stopGameLoop();
+  updateLobbyUI(room);
+  showScreen('lobby');
+});
+
+// ========================
+// 3D RACING ENGINE + BLUR VFX
+// ========================
+let scene, camera, renderer, animFrameId;
+let trackPoints = [];
+let myCar = null;
+let remoteCars = new Map();
+let pickups = [];
+let projectiles = [];
+let mines = [];
+let particles = [];
+let keys = {};
+let raceActive = false;
+let raceStartTime = 0;
+let totalLaps = 3;
+let lastSyncTime = 0;
+let cameraShake = 0;
+
+const POWERUP_TYPES = [
+  { id: 'shunt', name: 'SHUNT // صاروخ', color: 0xff2a2a },
+  { id: 'bolt', name: 'BOLT // طاقة', color: 0x00f0ff },
+  { id: 'nitro', name: 'NITRO // نيترو', color: 0x39ff14 },
+  { id: 'shield', name: 'SHIELD // درع', color: 0x3b82f6 },
+  { id: 'mine', name: 'MINE // لغم', color: 0xff9900 },
+  { id: 'repair', name: 'REPAIR // إصلاح', color: 0xff007f }
+];
+
+let myPowerups = [null, null, null];
+let activeSlot = 0;
+
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (!raceActive) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    fireActivePowerup();
+  } else if (e.code === 'KeyQ') {
+    activeSlot = (activeSlot + 2) % 3;
+    updatePowerupHUD();
+  } else if (e.code === 'KeyE') {
+    activeSlot = (activeSlot + 1) % 3;
+    updatePowerupHUD();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+function addCartoonDriver(parent, y, z, helmetColor, visorColor = 0x00f0ff) {
+  const driver = new THREE.Group();
+  const suitMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+  const helmMat = new THREE.MeshStandardMaterial({ color: helmetColor, roughness: 0.35, metalness: 0.3 });
+  const visorMat = new THREE.MeshBasicMaterial({ color: visorColor });
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.55, 10), suitMat);
+  torso.position.y = 0.28;
+  driver.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 14), helmMat);
+  head.position.y = 0.72;
+  head.castShadow = true;
+  driver.add(head);
+
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.25), visorMat);
+  visor.position.set(0, 0.74, 0.28);
+  driver.add(visor);
+
+  driver.position.set(0, y, z);
+  parent.add(driver);
+  return driver;
+}
+
+function addChunkyWheel(group, wx, wy, wz, radius, width, tireColor, rimColor) {
+  const steerGroup = new THREE.Group();
+  const spinGroup = new THREE.Group();
+  const tire = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, width, 18),
+    new THREE.MeshStandardMaterial({ color: tireColor, roughness: 0.85 })
+  );
+  tire.rotation.z = Math.PI / 2;
+  tire.castShadow = true;
+  spinGroup.add(tire);
+
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.04, 12),
+    new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.6, roughness: 0.25 })
+  );
+  rim.rotation.z = Math.PI / 2;
+  spinGroup.add(rim);
+
+  steerGroup.add(spinGroup);
+  steerGroup.position.set(wx, wy, wz);
+  group.add(steerGroup);
+  return { steerGroup, spinGroup };
+}
+
+function createCarMesh(colorHex, carId) {
+  const group = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  group.add(bodyGroup);
+
+  const paintMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.45, roughness: 0.28 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.5 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.55 });
+
+  const wheels = [];
+  const taillights = [];
+
+  if (carId === 'phantom') {
+    // GALAXY UFO (Flying Saucer with alien pilot & glowing dome!)
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.7, 0.7, 24), paintMat);
+    saucer.position.y = 0.85;
+    saucer.castShadow = true;
+    bodyGroup.add(saucer);
+
+    const rimBand = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.18, 10, 28), goldMat);
+    rimBand.rotation.x = Math.PI / 2;
+    rimBand.position.y = 0.85;
+    bodyGroup.add(rimBand);
+
+    // Glowing yellow dome lights around rim
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      bulb.position.set(Math.cos(a) * 2.15, 1.15, Math.sin(a) * 2.15);
+      bodyGroup.add(bulb);
+    }
+
+    // Alien pilot inside transparent glass dome
+    addCartoonDriver(bodyGroup, 0.95, 0, 0x39ff14, 0xff007f);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 14, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
+    dome.position.y = 1.15;
+    bodyGroup.add(dome);
+
+    // Invisible hover wheels for steering/physics compatibility
+    [[-1.6, 0.45, 1.2], [1.6, 0.45, 1.2], [-1.6, 0.45, -1.2], [1.6, 0.45, -1.2]].forEach(([wx, wy, wz]) => {
+      const w = addChunkyWheel(group, wx, wy, wz, 0.35, 0.2, 0x00f0ff, 0x38bdf8);
+      w.steerGroup.visible = false;
+      wheels.push(w);
+    });
+  } else if (carId === 'titan') {
+    // MONSTER BUS (Lifted retro VW-style bus on massive monster truck tires!)
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.4, 4.4), darkMat);
+    chassis.position.y = 1.1;
+    bodyGroup.add(chassis);
+
+    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.85, 4.5), paintMat);
+    lowerBody.position.y = 1.65;
+    lowerBody.castShadow = true;
+    bodyGroup.add(lowerBody);
+
+    const upperCabin = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.75, 4.1), whiteMat);
+    upperCabin.position.y = 2.4;
+    upperCabin.castShadow = true;
+    bodyGroup.add(upperCabin);
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 0.12), glassMat);
+    windshield.position.set(0, 2.4, 2.06);
+    bodyGroup.add(windshield);
+
+    const bullBar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.25), whiteMat);
+    bullBar.position.set(0, 1.35, 2.35);
+    bodyGroup.add(bullBar);
+
+    addCartoonDriver(bodyGroup, 1.9, 0.8, 0xfacc15, 0x1e293b);
+
+    [[-1.55, 0.82, 1.55], [1.55, 0.82, 1.55], [-1.55, 0.82, -1.55], [1.55, 0.82, -1.55]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.82, 0.65, 0x111827, colorHex));
+    });
+  } else if (carId === 'touge') {
+    // ROVER 6X6 (6 chunky orange/colored wheels, space nose cone, radar & astronaut!)
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 4.6), whiteMat);
+    hull.position.y = 0.75;
+    hull.castShadow = true;
+    bodyGroup.add(hull);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 2.2), paintMat);
+    stripe.position.set(0, 1.12, 1.1);
+    stripe.rotation.x = 0.15;
+    bodyGroup.add(stripe);
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 0.15), glassMat);
+    windshield.position.set(0, 1.25, 0.4);
+    windshield.rotation.x = -0.3;
+    bodyGroup.add(windshield);
+
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 8), goldMat);
+    antenna.position.set(-0.7, 1.7, -1.8);
+    bodyGroup.add(antenna);
+
+    addCartoonDriver(bodyGroup, 0.95, -0.3, 0xf8fafc, 0xf97316);
+
+    [
+      [-1.35, 0.56, 1.6], [1.35, 0.56, 1.6],
+      [-1.35, 0.56, 0.0], [1.35, 0.56, 0.0],
+      [-1.35, 0.56, -1.6], [1.35, 0.56, -1.6]
+    ].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.56, 0.45, 0xf97316, colorHex));
+    });
+  } else if (carId === 'viper') {
+    // CYBER POD (Sleek futuristic pod with glowing ring wheels & robot pilot!)
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 4.4), whiteMat);
+    pod.position.y = 0.65;
+    pod.castShadow = true;
+    bodyGroup.add(pod);
+
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 2.2), paintMat);
+    canopy.position.set(0, 1.0, 0.85);
+    canopy.rotation.x = 0.18;
+    bodyGroup.add(canopy);
+
+    // Twin swept tail fins
+    [-0.85, 0.85].forEach((x) => {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.8, 1.3), paintMat);
+      fin.position.set(x, 1.15, -1.6);
+      fin.rotation.x = -0.35;
+      bodyGroup.add(fin);
+    });
+
+    addCartoonDriver(bodyGroup, 0.85, -0.35, 0xe2e8f0, 0x00f0ff);
+
+    [[-1.25, 0.62, 1.45], [1.25, 0.62, 1.45], [-1.25, 0.62, -1.45], [1.25, 0.62, -1.45]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.62, 0.42, 0x0f172a, 0x00f0ff));
+    });
+  } else {
+    // HOTROD (Open-top Tiny Turbo Hotrod with supercharger blower & 6 golden exhaust pipes!)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 4.7), paintMat);
+    body.position.y = 0.72;
+    body.castShadow = true;
+    bodyGroup.add(body);
+
+    // Exposed V8 Supercharger on hood
+    const blower = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.95), darkMat);
+    blower.position.set(0, 1.25, 1.35);
+    bodyGroup.add(blower);
+    const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.7, 10), goldMat);
+    intake.rotation.z = Math.PI / 2;
+    intake.position.set(0, 1.55, 1.45);
+    bodyGroup.add(intake);
+
+    // 3+3 Curved Golden Exhaust Pipes sticking out the sides!
+    [-1.22, 1.22].forEach((x) => {
+      [-0.8, -1.25, -1.7].forEach((z, idx) => {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.0 + idx * 0.15, 8), goldMat);
+        pipe.position.set(x, 1.15 + idx * 0.12, z);
+        pipe.rotation.z = x > 0 ? -0.35 : 0.35;
+        pipe.rotation.x = -0.3;
+        bodyGroup.add(pipe);
+      });
+    });
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.45, 0.12), glassMat);
+    windshield.position.set(0, 1.28, 0.45);
+    windshield.rotation.x = -0.35;
+    bodyGroup.add(windshield);
+
+    addCartoonDriver(bodyGroup, 0.9, -0.35, 0xff007f, 0xfacc15);
+
+    [[-1.3, 0.52, 1.55], [1.3, 0.52, 1.55], [-1.35, 0.68, -1.55], [1.35, 0.68, -1.55]].forEach(([wx, wy, wz], idx) => {
+      const r = idx >= 2 ? 0.68 : 0.52;
+      wheels.push(addChunkyWheel(group, wx, wy, wz, r, 0.46, 0x0f172a, goldMat.color));
+    });
+  }
+
+  // Headlights & Dynamic Taillights
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+  [-0.72, 0.72].forEach((x) => {
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), headMat);
+    hl.position.set(x, carId === 'titan' ? 1.6 : 0.75, 2.32);
+    bodyGroup.add(hl);
+
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 0.12), tailMat);
+    tl.position.set(x, carId === 'titan' ? 1.6 : 0.85, -2.35);
+    bodyGroup.add(tl);
+    taillights.push(tl);
+  });
+
+  // Neon Underglow
+  const underglow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 4.2),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+  );
+  underglow.rotation.x = Math.PI / 2;
+  underglow.position.y = 0.08;
+  group.add(underglow);
+
+  // Nitro Exhaust Flames
+  const flameGroup = new THREE.Group();
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.9 });
+  [-0.45, 0.45].forEach((x) => {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.9, 8), flameMat);
+    cone.rotation.x = -Math.PI / 2;
+    cone.position.set(x, 0.5, -3.1);
+    flameGroup.add(cone);
+  });
+  flameGroup.visible = false;
+  bodyGroup.add(flameGroup);
+
+  // Shield dome
+  const shieldMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(3.4, 18, 18),
+    new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.32, wireframe: true })
+  );
+  shieldMesh.visible = false;
+  group.add(shieldMesh);
+
+  // Repair aura ring
+  const repairRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.6, 0.14, 10, 28),
+    new THREE.MeshBasicMaterial({ color: 0x39ff14, transparent: true, opacity: 0.85 })
+  );
+  repairRing.rotation.x = Math.PI / 2;
+  repairRing.position.y = 0.8;
+  repairRing.visible = false;
+  group.add(repairRing);
+
+  return { group, bodyGroup, shieldMesh, flameGroup, repairRing, taillights, wheels };
+}
+
+function spawnParticles(pos, colorHex, count = 18, speedScale = 0.6) {
+  for (let i = 0; i < count; i++) {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.45, 0.45),
+      new THREE.MeshBasicMaterial({ color: colorHex })
+    );
+    mesh.position.copy(pos);
+    scene.add(mesh);
+    particles.push({
+      mesh,
+      vel: new THREE.Vector3((Math.random() - 0.5) * speedScale, Math.random() * speedScale, (Math.random() - 0.5) * speedScale),
+      life: 32
+    });
+  }
+}
+
+function triggerScreenVFX(id, ms = 450) {
+  const el = document.getElementById(id);
+  el.classList.add('active');
+  setTimeout(() => el.classList.remove('active'), ms);
+}
+
+function init3DScene(room, grid) {
+  const canvas = document.getElementById('game-canvas');
+  scene = new THREE.Scene();
+
+  camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.5, 2200);
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
+  // Hemisphere + Shadow-casting Sun Light
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 0.75));
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+  dirLight.position.set(220, 380, 180);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 2048;
+  dirLight.shadow.mapSize.height = 2048;
+  dirLight.shadow.camera.near = 20;
+  dirLight.shadow.camera.far = 1400;
+  const d = 650;
+  dirLight.shadow.camera.left = -d;
+  dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d;
+  dirLight.shadow.camera.bottom = -d;
+  scene.add(dirLight);
+
+  const built = buildThemedTrack(scene, room.track, POWERUP_TYPES);
+  trackPoints = built.points;
+  pickups = built.pickups;
+  document.getElementById('hud-stage').textContent = built.trackName;
+
+  // Generate metallic environment reflections from sky & floor
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = scene.background;
+  envScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.5));
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  pmrem.dispose();
+
+  remoteCars.clear();
+  projectiles = [];
+  mines = [];
+  particles = [];
+  myPowerups = [null, null, null];
+  activeSlot = 0;
+  updatePowerupHUD();
+
+  const startP = trackPoints[0];
+  const nextP = trackPoints[1];
+  const startAngle = Math.atan2(nextP.x - startP.x, nextP.z - startP.z);
+
+  grid.forEach((p) => {
+    const { group, bodyGroup, shieldMesh, flameGroup, repairRing, taillights, wheels } = createCarMesh(p.color, p.carId);
+    const row = Math.floor(p.gridIndex / 3);
+    const col = ((p.gridIndex % 3) - 1) * 7.5;
+    const backOffset = new THREE.Vector3(Math.sin(startAngle), 0, Math.cos(startAngle)).multiplyScalar(-row * 8);
+    const sideOffset = new THREE.Vector3(Math.cos(startAngle), 0, -Math.sin(startAngle)).multiplyScalar(col);
+
+    group.position.copy(startP).add(backOffset).add(sideOffset);
+    group.rotation.y = startAngle;
+    scene.add(group);
+
+    if (p.id === myId) {
+      const stats = CAR_CATALOG.find((c) => c.id === p.carId) || CAR_CATALOG[0];
+      myCar = {
+        mesh: group,
+        bodyGroup,
+        shieldMesh,
+        flameGroup,
+        repairRing,
+        taillights,
+        wheels,
+        stats,
+        speed: 0,
+        health: stats.maxHp,
+        maxHp: stats.maxHp,
+        shieldUntil: 0,
+        nitroUntil: 0,
+        repairUntil: 0,
+        wreckedUntil: 0,
+        lap: 1,
+        progress: 0,
+        closestIdx: 0,
+        finished: false
+      };
+    } else {
+      remoteCars.set(p.id, {
+        id: p.id,
+        name: p.name,
+        mesh: group,
+        shieldMesh,
+        flameGroup,
+        repairRing,
+        targetPos: group.position.clone(),
+        targetRotY: startAngle,
+        lap: 1,
+        progress: 0
+      });
+    }
+  });
+
+  totalLaps = room.laps;
+  document.getElementById('hud-lap').textContent = `1/${totalLaps}`;
+  document.getElementById('hud-hp-text').textContent = '100%';
+  document.getElementById('hud-hp-bar').style.width = '100%';
+}
+
+function updatePowerupHUD() {
+  const slots = document.querySelectorAll('#powerup-slots .slot');
+  slots.forEach((el, idx) => {
+    el.classList.toggle('active', idx === activeSlot);
+    const p = myPowerups[idx];
+    if (p) {
+      el.textContent = p.name;
+      el.style.borderColor = '#' + p.color.toString(16).padStart(6, '0');
+    } else {
+      el.textContent = 'EMPTY';
+      el.style.borderColor = 'rgba(255,255,255,0.18)';
+    }
+  });
+}
+
+function fireActivePowerup() {
+  const p = myPowerups[activeSlot];
+  if (!p || !myCar || performance.now() < myCar.wreckedUntil) return;
+  myPowerups[activeSlot] = null;
+  updatePowerupHUD();
+
+  const now = performance.now();
+  if (p.id === 'nitro') {
+    myCar.nitroUntil = now + 3000;
+  } else if (p.id === 'shield') {
+    myCar.shieldUntil = now + 6500;
+  } else if (p.id === 'repair') {
+    myCar.health = Math.min(myCar.maxHp, myCar.health + Math.round(myCar.maxHp * 0.45));
+    myCar.repairUntil = now + 1200;
+    triggerScreenVFX('vfx-repair', 650);
+  } else if (p.id === 'bolt' || p.id === 'shunt') {
+    const dir = new THREE.Vector3(Math.sin(myCar.mesh.rotation.y), 0, Math.cos(myCar.mesh.rotation.y));
+    let targetId = null;
+    if (p.id === 'shunt') {
+      let bestDist = Infinity;
+      remoteCars.forEach((rc) => {
+        const d = rc.mesh.position.distanceTo(myCar.mesh.position);
+        if (d < bestDist) {
+          bestDist = d;
+          targetId = rc.id;
+        }
+      });
+    }
+    spawnProjectile(myId, myCar.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), dir, p.id, targetId);
+    socket.emit('usePowerup', {
+      type: p.id,
+      targetId,
+      x: myCar.mesh.position.x,
+      y: myCar.mesh.position.y + 1,
+      z: myCar.mesh.position.z,
+      dx: dir.x,
+      dz: dir.z
+    });
+  } else if (p.id === 'mine') {
+    const pos = myCar.mesh.position.clone();
+    spawnMine(myId, pos);
+    socket.emit('usePowerup', { type: 'mine', x: pos.x, y: pos.y, z: pos.z });
+  }
+}
+
+function getNearestTrackIndex(pos) {
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < trackPoints.length; i++) {
+    const d = pos.distanceToSquared(trackPoints[i]);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+function spawnProjectile(ownerId, pos, dir, type, targetId = null) {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(type === 'shunt' ? 0.95 : 0.6, 10, 10),
+    new THREE.MeshBasicMaterial({ color: type === 'shunt' ? 0xff2a2a : 0x00f0ff })
+  );
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  const trackIdx = getNearestTrackIndex(pos);
+  projectiles.push({
+    ownerId,
+    targetId,
+    mesh,
+    dir: dir.clone().normalize(),
+    type,
+    trackIdx,
+    lateral: 0,
+    stepsTravelled: 0,
+    life: type === 'shunt' ? 120 : 65
+  });
+}
+
+function spawnMine(ownerId, pos) {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.25, 1.25, 0.5, 12),
+    new THREE.MeshBasicMaterial({ color: 0xff9900 })
+  );
+  mesh.position.set(pos.x, pos.y + 0.3, pos.z);
+  scene.add(mesh);
+  mines.push({ ownerId, mesh, life: 650 });
+}
+
+function addKillFeed(text) {
+  const div = document.createElement('div');
+  div.className = 'kill-item';
+  div.textContent = text;
+  killFeed.prepend(div);
+  setTimeout(() => div.remove(), 4500);
+}
+
+function applyDamage(amount, attackerName) {
+  if (!myCar || performance.now() < myCar.shieldUntil || performance.now() < myCar.wreckedUntil) return;
+  myCar.health -= amount;
+  myCar.speed *= 0.55;
+  cameraShake = 0.8;
+  triggerScreenVFX('vfx-damage', 380);
+  spawnParticles(myCar.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xff0055, 18, 0.7);
+
+  if (myCar.health <= 0) {
+    myCar.health = 0;
+    myCar.wreckedUntil = performance.now() + 2200;
+    myCar.speed = 0;
+    cameraShake = 1.6;
+    spawnParticles(myCar.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xff7b00, 38, 1.1);
+    wreckBanner.style.display = 'block';
+    socket.emit('playerWrecked', { attackerName });
+    setTimeout(() => {
+      if (myCar) {
+        myCar.health = myCar.maxHp;
+        wreckBanner.style.display = 'none';
+      }
+    }, 2200);
+  }
+}
+
+function gameLoop() {
+  animFrameId = requestAnimationFrame(gameLoop);
+  const now = performance.now();
+
+  if (myCar && raceActive) {
+    const isNitro = now < myCar.nitroUntil;
+    const isShield = now < myCar.shieldUntil;
+    const isRepair = now < myCar.repairUntil;
+    const isWrecked = now < myCar.wreckedUntil;
+
+    myCar.shieldMesh.visible = isShield;
+    myCar.shieldMesh.rotation.y += 0.04;
+    myCar.flameGroup.visible = isNitro && !isWrecked;
+    if (myCar.flameGroup.visible) {
+      myCar.flameGroup.scale.z = 0.8 + Math.random() * 0.6;
+    }
+    myCar.repairRing.visible = isRepair;
+    if (isRepair) {
+      myCar.repairRing.position.y = 0.4 + ((now % 600) / 600) * 1.6;
+      myCar.repairRing.scale.setScalar(0.9 + Math.sin(now * 0.02) * 0.15);
+    }
+    if (isWrecked && Math.random() < 0.45) {
+      spawnParticles(myCar.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xff5500, 3, 0.35);
+    }
+    document.getElementById('vfx-nitro').classList.toggle('active', isNitro && !isWrecked);
+
+    // Dynamic FOV for Blur Speed sensation
+    const targetFov = isNitro ? 92 : 70 + Math.abs(myCar.speed) * 8;
+    camera.fov += (targetFov - camera.fov) * 0.12;
+    camera.updateProjectionMatrix();
+
+    if (!isWrecked) {
+      const maxSpeed = isNitro ? myCar.stats.maxSpeed * 1.55 : myCar.stats.maxSpeed;
+      const accel = isNitro ? myCar.stats.accel * 1.85 : myCar.stats.accel;
+
+      if (keys['KeyW'] || keys['ArrowUp']) {
+        myCar.speed = Math.min(maxSpeed, myCar.speed + accel);
+      } else if (keys['KeyS'] || keys['ArrowDown']) {
+        myCar.speed = Math.max(-0.4, myCar.speed - 0.038);
+      } else {
+        myCar.speed *= 0.975;
+      }
+
+      const turnSpeed = myCar.stats.turn * (myCar.speed >= 0 ? 1 : -1);
+      let steerInput = 0;
+      if (Math.abs(myCar.speed) > 0.02) {
+        if (keys['KeyA'] || keys['ArrowLeft']) {
+          myCar.mesh.rotation.y += turnSpeed;
+          steerInput = 1;
+        }
+        if (keys['KeyD'] || keys['ArrowRight']) {
+          myCar.mesh.rotation.y -= turnSpeed;
+          steerInput = -1;
+        }
+      }
+
+      myCar.mesh.position.x += Math.sin(myCar.mesh.rotation.y) * myCar.speed;
+      myCar.mesh.position.z += Math.cos(myCar.mesh.rotation.y) * myCar.speed;
+
+      // Realistic front wheel steering & spinning
+      myCar.wheels.forEach((w, idx) => {
+        w.spinGroup.rotation.x += myCar.speed * 0.65;
+        if (idx < 2) {
+          w.steerGroup.rotation.y += (steerInput * 0.38 - w.steerGroup.rotation.y) * 0.25;
+        }
+      });
+
+      // Body roll in corners & pitch on throttle/brake
+      const isBraking = !!(keys['KeyS'] || keys['ArrowDown']);
+      const isAccel = !!(keys['KeyW'] || keys['ArrowUp']);
+      const targetRoll = steerInput * Math.min(0.09, Math.abs(myCar.speed) * 0.07);
+      const targetPitch = isBraking ? 0.045 : isAccel ? -0.025 : 0;
+      myCar.bodyGroup.rotation.z += (targetRoll - myCar.bodyGroup.rotation.z) * 0.18;
+      myCar.bodyGroup.rotation.x += (targetPitch - myCar.bodyGroup.rotation.x) * 0.18;
+
+      // Brake lights glow
+      myCar.taillights.forEach((tl) => {
+        tl.scale.setScalar(isBraking ? 1.35 : 1.0);
+      });
+
+      // Drift tire smoke when turning fast
+      if (steerInput !== 0 && Math.abs(myCar.speed) > 0.85 && Math.random() < 0.35) {
+        const rearPos = myCar.mesh.position.clone().add(
+          new THREE.Vector3(-Math.sin(myCar.mesh.rotation.y) * 2.0, 0.3, -Math.cos(myCar.mesh.rotation.y) * 2.0)
+        );
+        spawnParticles(rearPos, 0xcbd5e1, 1, 0.18);
+      }
+    }
+
+    // Track progress & 3D elevation + wall clamping
+    let bestIdx = myCar.closestIdx;
+    let bestDist = Infinity;
+    for (let i = 0; i < trackPoints.length; i++) {
+      const dx = myCar.mesh.position.x - trackPoints[i].x;
+      const dz = myCar.mesh.position.z - trackPoints[i].z;
+      const d = dx * dx + dz * dz;
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+
+    const curPt = trackPoints[bestIdx];
+    const nextPt = trackPoints[(bestIdx + 2) % trackPoints.length];
+    myCar.mesh.position.y += (curPt.y - myCar.mesh.position.y) * 0.35;
+
+    // Subtle pitch on ramps/slopes
+    const slope = Math.atan2(nextPt.y - curPt.y, Math.hypot(nextPt.x - curPt.x, nextPt.z - curPt.z) || 1);
+    myCar.mesh.rotation.x += (-slope - myCar.mesh.rotation.x) * 0.2;
+
+    if (myCar.closestIdx > trackPoints.length * 0.8 && bestIdx < trackPoints.length * 0.2) {
+      myCar.lap++;
+      if (myCar.lap > totalLaps && !myCar.finished) {
+        myCar.finished = true;
+        raceActive = false;
+        socket.emit('playerFinished', { finishTime: Date.now() - raceStartTime });
+      }
+    }
+    myCar.closestIdx = bestIdx;
+    myCar.progress = bestIdx / trackPoints.length;
+
+    // Strict track boundary clamping: car NEVER leaves the 48-wide track
+    const maxLateral = 21.5;
+    const distFromCenter = Math.sqrt(bestDist);
+    if (distFromCenter > maxLateral) {
+      const centerPt = trackPoints[bestIdx];
+      const toCar = myCar.mesh.position.clone().sub(centerPt);
+      toCar.y = 0;
+      if (toCar.lengthSq() > 0.0001) {
+        toCar.normalize().multiplyScalar(maxLateral);
+        myCar.mesh.position.x = centerPt.x + toCar.x;
+        myCar.mesh.position.z = centerPt.z + toCar.z;
+      }
+      myCar.speed *= 0.86;
+      if (Math.abs(myCar.speed) > 0.3 && Math.random() < 0.35) {
+        spawnParticles(myCar.mesh.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0xfacc15, 3, 0.3);
+      }
+    }
+
+    // Blur-style Car-to-Car Collisions & Ramming
+    remoteCars.forEach((rc) => {
+      const diff = myCar.mesh.position.clone().sub(rc.mesh.position);
+      diff.y = 0;
+      const dist = diff.length();
+      const minSep = 3.6;
+      if (dist > 0.001 && dist < minSep) {
+        const pushDir = diff.normalize();
+        const overlap = minSep - dist;
+        myCar.mesh.position.addScaledVector(pushDir, overlap * 0.7);
+        myCar.speed *= 0.88;
+        cameraShake = Math.max(cameraShake, 0.45);
+
+        const sparkPos = myCar.mesh.position.clone().lerp(rc.mesh.position, 0.5);
+        sparkPos.y = 0.8;
+        spawnParticles(sparkPos, 0xfacc15, 6, 0.45);
+
+        if (!myCar.lastRamAt || now - myCar.lastRamAt > 450) {
+          myCar.lastRamAt = now;
+          const ramPower = isNitro || myCar.stats.id === 'titan' ? 18 : 8;
+          if (Math.abs(myCar.speed) > 0.55) {
+            socket.emit('hitPlayer', { targetId: rc.id, damage: ramPower, type: 'ram' });
+          }
+        }
+      }
+    });
+
+    // Pickups
+    pickups.forEach((pk) => {
+      if (!pk.active && now > pk.respawnAt) {
+        pk.active = true;
+        pk.mesh.visible = true;
+      }
+      if (pk.active) {
+        pk.mesh.rotation.y += 0.05;
+        if (myCar.mesh.position.distanceTo(pk.mesh.position) < 3.3) {
+          const emptyIdx = myPowerups.indexOf(null);
+          if (emptyIdx !== -1) {
+            myPowerups[emptyIdx] = pk.type;
+            updatePowerupHUD();
+          }
+          pk.active = false;
+          pk.mesh.visible = false;
+          pk.respawnAt = now + 7000;
+          socket.emit('pickupCollected', { pickupIndex: pk.index });
+        }
+      }
+    });
+
+    // HUD Telemetry
+    const hpPct = Math.max(0, Math.round((myCar.health / myCar.maxHp) * 100));
+    document.getElementById('hud-speed').textContent = Math.round(Math.abs(myCar.speed) * 195);
+    document.getElementById('hud-lap').textContent = `${Math.min(myCar.lap, totalLaps)}/${totalLaps}`;
+    document.getElementById('hud-hp-text').textContent = `${hpPct}%`;
+    document.getElementById('hud-hp-bar').style.width = `${hpPct}%`;
+
+    const allScores = [{ id: myId, score: myCar.lap + myCar.progress }];
+    remoteCars.forEach((rc) => allScores.push({ id: rc.id, score: rc.lap + rc.progress }));
+    allScores.sort((a, b) => b.score - a.score);
+    const myPos = allScores.findIndex((s) => s.id === myId) + 1;
+    document.getElementById('hud-pos').textContent = `${myPos}/${allScores.length}`;
+
+    if (now - lastSyncTime > 50) {
+      lastSyncTime = now;
+      socket.emit('playerState', {
+        x: myCar.mesh.position.x,
+        y: myCar.mesh.position.y,
+        z: myCar.mesh.position.z,
+        rotY: myCar.mesh.rotation.y,
+        speed: myCar.speed,
+        health: hpPct,
+        shield: isShield,
+        nitro: isNitro,
+        lap: myCar.lap,
+        progress: myCar.progress
+      });
+    }
+  }
+
+  // Remote cars interpolation
+  remoteCars.forEach((rc) => {
+    rc.mesh.position.lerp(rc.targetPos, 0.25);
+    rc.mesh.rotation.y += (rc.targetRotY - rc.mesh.rotation.y) * 0.25;
+  });
+
+  // Projectiles (Shunt follows track curves AND homes in on target car!)
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const pr = projectiles[i];
+
+    if (pr.type === 'shunt' && trackPoints.length > 0) {
+      // Advance forward along track ONCE (never loop a full lap)
+      pr.trackIdx = (pr.trackIdx + 2) % trackPoints.length;
+      pr.stepsTravelled += 2;
+      if (pr.stepsTravelled >= Math.floor(trackPoints.length * 0.4)) {
+        pr.life = 0;
+      }
+      const centerPt = trackPoints[pr.trackIdx];
+      const nextPt = trackPoints[(pr.trackIdx + 1) % trackPoints.length];
+      const forward = nextPt.clone().sub(centerPt).normalize();
+      const right = new THREE.Vector3(forward.z, 0, -forward.x);
+
+      let targetPos = null;
+      if (pr.targetId === myId && myCar) {
+        targetPos = myCar.mesh.position;
+      } else if (pr.targetId) {
+        const rc = remoteCars.get(pr.targetId);
+        if (rc) targetPos = rc.mesh.position;
+      }
+
+      if (targetPos) {
+        const toTarget = targetPos.clone().sub(centerPt);
+        const desiredLat = Math.max(-20.5, Math.min(20.5, toTarget.dot(right)));
+        pr.lateral += (desiredLat - pr.lateral) * 0.22;
+      }
+
+      const nextPos = centerPt.clone().addScaledVector(right, pr.lateral);
+      nextPos.y = centerPt.y + 1.1;
+      pr.mesh.position.lerp(nextPos, 0.65);
+    } else {
+      pr.mesh.position.addScaledVector(pr.dir, 3.0);
+    }
+    pr.life--;
+
+    if (Math.random() < 0.5) {
+      spawnParticles(pr.mesh.position.clone(), pr.type === 'shunt' ? 0xff2a2a : 0x00f0ff, 1, 0.12);
+    }
+
+    if (pr.ownerId === myId) {
+      remoteCars.forEach((rc) => {
+        if (pr.mesh.position.distanceTo(rc.mesh.position) < 3.2) {
+          socket.emit('hitPlayer', { targetId: rc.id, damage: pr.type === 'shunt' ? 35 : 22, type: pr.type });
+          spawnParticles(rc.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xff2a2a, 18, 0.75);
+          pr.life = 0;
+        }
+      });
+    }
+
+    if (pr.life <= 0) {
+      scene.remove(pr.mesh);
+      projectiles.splice(i, 1);
+    }
+  }
+
+  // Mines
+  for (let i = mines.length - 1; i >= 0; i--) {
+    const m = mines[i];
+    m.life--;
+    if (myCar && m.ownerId !== myId && myCar.mesh.position.distanceTo(m.mesh.position) < 3.1) {
+      applyDamage(35, 'MINE');
+      addKillFeed('انفجر لغم في سيارتك!');
+      m.life = 0;
+    }
+    if (m.life <= 0) {
+      scene.remove(m.mesh);
+      mines.splice(i, 1);
+    }
+  }
+
+  // Particles update
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.mesh.position.add(pt.vel);
+    pt.vel.y -= 0.025;
+    pt.life--;
+    if (pt.life <= 0) {
+      scene.remove(pt.mesh);
+      particles.splice(i, 1);
+    }
+  }
+
+  // Camera follow + shake
+  if (myCar) {
+    const camOffset = new THREE.Vector3(-Math.sin(myCar.mesh.rotation.y) * 11, 5.0, -Math.cos(myCar.mesh.rotation.y) * 11);
+    const desired = myCar.mesh.position.clone().add(camOffset);
+    if (cameraShake > 0.05) {
+      desired.x += (Math.random() - 0.5) * cameraShake;
+      desired.y += (Math.random() - 0.5) * cameraShake;
+      cameraShake *= 0.85;
+    }
+    camera.position.lerp(desired, 0.18);
+    camera.lookAt(myCar.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)));
+  }
+
+  renderer.render(scene, camera);
+}
+
+function stopGameLoop() {
+  raceActive = false;
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  document.getElementById('vfx-nitro').classList.remove('active');
+}
+
+// Socket events
+socket.on('raceStarting', ({ room, grid }) => {
+  showScreen('game');
+  init3DScene(room, grid);
+  raceActive = false;
+  gameLoop();
+
+  let count = 3;
+  countdownOverlay.style.display = 'block';
+  countdownOverlay.textContent = count;
+  const iv = setInterval(() => {
+    count--;
+    if (count > 0) countdownOverlay.textContent = count;
+    else if (count === 0) countdownOverlay.textContent = 'GO!';
+    else {
+      countdownOverlay.style.display = 'none';
+      clearInterval(iv);
+    }
+  }, 1000);
+});
+
+socket.on('raceGo', ({ startTime }) => {
+  raceActive = true;
+  raceStartTime = startTime;
+});
+
+socket.on('playerUpdate', (data) => {
+  const rc = remoteCars.get(data.id);
+  if (!rc) return;
+  rc.targetPos.set(data.x, data.y, data.z);
+  rc.targetRotY = data.rotY;
+  rc.shieldMesh.visible = !!data.shield;
+  rc.flameGroup.visible = !!data.nitro;
+  rc.lap = data.lap;
+  rc.progress = data.progress;
+});
+
+socket.on('powerupFired', (data) => {
+  if (data.type === 'bolt' || data.type === 'shunt') {
+    spawnProjectile(data.fromId, new THREE.Vector3(data.x, data.y, data.z), new THREE.Vector3(data.dx, 0, data.dz), data.type, data.targetId || null);
+  } else if (data.type === 'mine') {
+    spawnMine(data.fromId, new THREE.Vector3(data.x, data.y, data.z));
+  }
+});
+
+socket.on('playerHit', ({ fromName, targetId, targetName, damage }) => {
+  addKillFeed(`${fromName} أصاب ${targetName}`);
+  if (targetId === myId) applyDamage(damage, fromName);
+});
+
+socket.on('wreckEvent', ({ victimId, victimName, attackerName }) => {
+  addKillFeed(attackerName ? `${attackerName} دمّر ${victimName}!` : `تحطمت سيارة ${victimName}!`);
+  const rc = remoteCars.get(victimId);
+  if (rc) spawnParticles(rc.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xff7b00, 32, 1.0);
+});
+
+socket.on('pickupTaken', ({ pickupIndex }) => {
+  const pk = pickups[pickupIndex];
+  if (pk) {
+    pk.active = false;
+    pk.mesh.visible = false;
+    pk.respawnAt = performance.now() + 7000;
+  }
+});
+
+socket.on('raceEnded', ({ results }) => {
+  stopGameLoop();
+  const list = document.getElementById('results-list');
+  list.innerHTML = '';
+  results.forEach((r, idx) => {
+    const li = document.createElement('li');
+    const sec = (r.finishTime / 1000).toFixed(2);
+    li.innerHTML = `
+      <div class="player-tag">
+        <strong style="font-family:Orbitron;color:#00f0ff">#${idx + 1}</strong>
+        <span class="player-color-box" style="background:${r.color}"></span>
+        <span>${r.name}</span>
+      </div>
+      <span style="font-family:Orbitron">${sec}s</span>
+    `;
+    list.appendChild(li);
+  });
+  showScreen('results');
+});
+
+window.addEventListener('resize', () => {
+  if (camera && renderer) {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+});
+
+// ========================
+// LIVE 3D GARAGE SHOWCASE
+// ========================
+let garageScene, garageCam, garageRenderer, garageCarGroup = null;
+
+function initGaragePreview() {
+  const canvas = document.getElementById('garage-canvas');
+  if (!canvas) return;
+  garageScene = new THREE.Scene();
+  const initW = canvas.parentElement.clientWidth || 500;
+  const initH = canvas.parentElement.clientHeight || 225;
+  garageCam = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 100);
+  garageCam.position.set(5.4, 2.8, 6.0);
+  garageCam.lookAt(0, 0.9, 0);
+
+  garageRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  garageRenderer.setSize(initW, initH, false);
+  garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  garageScene.add(new THREE.AmbientLight(0xffffff, 0.85));
+  garageScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 0.9));
+  const keyLight = new THREE.DirectionalLight(0x00f0ff, 1.1);
+  keyLight.position.set(6, 10, 6);
+  garageScene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0xff0055, 0.8);
+  rimLight.position.set(-6, 5, -6);
+  garageScene.add(rimLight);
+
+  // Glowing turntable podium
+  const podium = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.2, 3.5, 0.25, 36),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.2 })
+  );
+  podium.position.y = -0.15;
+  garageScene.add(podium);
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(3.25, 0.06, 8, 48),
+    new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+  );
+  ring.rotation.x = Math.PI / 2;
+  garageScene.add(ring);
+
+  updateGaragePreviewCar();
+
+  let lastW = 0;
+  let lastH = 0;
+  function animateGarage() {
+    requestAnimationFrame(animateGarage);
+    if (screens.menu.classList.contains('active')) {
+      const w = canvas.parentElement.clientWidth;
+      const h = canvas.parentElement.clientHeight;
+      if (w > 0 && h > 0 && (w !== lastW || h !== lastH)) {
+        lastW = w;
+        lastH = h;
+        garageCam.aspect = w / h;
+        garageCam.updateProjectionMatrix();
+        garageRenderer.setSize(w, h, false);
+      }
+      if (garageCarGroup) garageCarGroup.rotation.y += 0.012;
+      garageRenderer.render(garageScene, garageCam);
+    }
+  }
+  animateGarage();
+}
+
+function updateGaragePreviewCar() {
+  if (!garageScene) return;
+  if (garageCarGroup) garageScene.remove(garageCarGroup);
+  const built = createCarMesh(selectedColor, selectedCarId);
+  garageCarGroup = built.group;
+  garageCarGroup.rotation.y = 0.6;
+  garageScene.add(garageCarGroup);
+}
+
+initGaragePreview();

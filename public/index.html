@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLUR // OVERDRIVE — سباق القتال الاحترافي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <!-- MAIN MENU -->
+  <div id="menu-screen" class="screen active">
+    <div class="studio-bg-grid"></div>
+    <div class="aaa-panel menu-panel">
+      <div class="brand-header">
+        <div class="brand-tag">TOKYO ARCADE DIVISION // VER 2.0</div>
+        <h1 class="logo-title">BLUR <span>OVERDRIVE</span></h1>
+      </div>
+
+      <div class="menu-grid">
+        <!-- Left Column: Live 3D Garage Showcase -->
+        <div class="menu-col">
+          <div class="section-label">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+            معرض المركبات ثلاثي الأبعاد
+          </div>
+
+          <div class="garage-showcase">
+            <canvas id="garage-canvas"></canvas>
+            <button id="btn-prev-car" class="garage-nav prev" title="السابق">‹</button>
+            <button id="btn-next-car" class="garage-nav next" title="التالي">›</button>
+            <div class="garage-overlay-info">
+              <span id="garage-car-badge" class="garage-badge">هوت رود</span>
+              <h3 id="garage-car-name">HOTROD</h3>
+            </div>
+          </div>
+
+          <div id="car-selector" class="car-selector"></div>
+
+          <div id="car-stats-box" class="car-stats-box">
+            <div class="stat-row">
+              <span>السرعة</span>
+              <div class="stat-track"><div id="stat-speed" class="stat-fill cyan"></div></div>
+              <b id="stat-speed-val">85</b>
+            </div>
+            <div class="stat-row">
+              <span>الثبات (Grip)</span>
+              <div class="stat-track"><div id="stat-grip" class="stat-fill green"></div></div>
+              <b id="stat-grip-val">85</b>
+            </div>
+            <div class="stat-row">
+              <span>الصلابة (Armor)</span>
+              <div class="stat-track"><div id="stat-armor" class="stat-fill pink"></div></div>
+              <b id="stat-armor-val">80</b>
+            </div>
+          </div>
+
+          <div class="form-row-2" style="margin-top:12px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>اسم المتسابق</label>
+              <input type="text" id="player-name" placeholder="DRIVER NAME" maxlength="16" value="KAI-01" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>طلاء الهيكل</label>
+              <div class="color-picker" id="color-picker" style="margin-top:6px;">
+                <button class="color-dot active" data-color="#00f0ff" style="background:#00f0ff"></button>
+                <button class="color-dot" data-color="#ff0055" style="background:#ff0055"></button>
+                <button class="color-dot" data-color="#39ff14" style="background:#39ff14"></button>
+                <button class="color-dot" data-color="#ff7b00" style="background:#ff7b00"></button>
+                <button class="color-dot" data-color="#a855f7" style="background:#a855f7"></button>
+                <button class="color-dot" data-color="#facc15" style="background:#facc15"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Online Room & Guide -->
+        <div class="menu-col">
+          <div class="section-label">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M12 2L2 7l10 5 10-5-10-5zm0 9l2.5-1.25L12 8.5l-2.5 1.25L12 11zm0 2.5l-5-2.5-5 2.5L12 22l10-8.5-5-2.5-5 2.5z"/></svg>
+            غرف اللعب الجماعي
+          </div>
+
+          <div class="form-group">
+            <label>عدد اللاعبين في الغرفة</label>
+            <select id="max-players-select">
+              <option value="2">2 لاعبين</option>
+              <option value="4">4 لاعبين</option>
+              <option value="6">6 لاعبين</option>
+              <option value="8">8 لاعبين</option>
+              <option value="10">10 لاعبين</option>
+              <option value="12" selected>12 لاعب (الحد الأقصى)</option>
+            </select>
+          </div>
+
+          <button id="btn-create-room" class="btn btn-primary btn-skew">
+            <span>إنشاء غرفة خاصة جديدة</span>
+          </button>
+
+          <div class="divider-line"><span>أو الانضمام لغرفة صديق</span></div>
+
+          <div class="join-box">
+            <input type="text" id="room-code-input" placeholder="كود الغرفة (A7X9K)" maxlength="5" />
+            <button id="btn-join-room" class="btn btn-secondary">انضمام</button>
+          </div>
+
+          <button id="btn-open-guide" class="btn btn-outline" style="margin-top:16px;">
+            <svg viewBox="0 0 24 24" class="ico"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
+            دليل الاستعمال والقدرات
+          </button>
+
+          <div id="menu-error" class="error-msg"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW TO PLAY GUIDE MODAL -->
+  <div id="guide-modal" class="modal-overlay">
+    <div class="aaa-panel guide-panel">
+      <div class="modal-header">
+        <h2>دليل القيادة والقدرات القتالية</h2>
+        <button id="btn-close-guide" class="btn-icon-close">✕</button>
+      </div>
+      <div class="guide-grid">
+        <div class="guide-block">
+          <h3>التحكم بالمركبة</h3>
+          <ul class="key-list">
+            <li><kbd>W</kbd> / <kbd>↑</kbd> تسارع للأمام</li>
+            <li><kbd>S</kbd> / <kbd>↓</kbd> فرامل ورجوع</li>
+            <li><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> توجيه وانعطاف</li>
+            <li><kbd>SPACE</kbd> إطلاق القدرة النشطة</li>
+            <li><kbd>Q</kbd> / <kbd>E</kbd> التبديل بين القدرات الـ 3</li>
+          </ul>
+        </div>
+        <div class="guide-block">
+          <h3>قدرات BLUR على المضمار</h3>
+          <div class="power-guide-list">
+            <div class="pg-item"><span class="pg-badge shunt">SHUNT</span> صاروخ موجه يلاحق السيارات أمامك ويدمرها.</div>
+            <div class="pg-item"><span class="pg-badge bolt">BOLT</span> طلقة طاقة سريعة ومباشرة لإضعاف الخصوم.</div>
+            <div class="pg-item"><span class="pg-badge nitro">NITRO</span> دفعة سرعة خارقة مع تأثير تشويش بصري ولهب.</div>
+            <div class="pg-item"><span class="pg-badge shield">SHIELD</span> درع طاقة يحميك من الصواريخ والألغام.</div>
+            <div class="pg-item"><span class="pg-badge mine">MINE</span> لغم أرضي يُترك خلفك لتفجير المتسابقين.</div>
+            <div class="pg-item"><span class="pg-badge repair">REPAIR</span> إصلاح فوري لهيكل السيارة (+45% درع).</div>
+          </div>
+        </div>
+      </div>
+      <button id="btn-confirm-guide" class="btn btn-primary" style="width:100%; margin-top:16px;">فهمت — ابدأ السباق!</button>
+    </div>
+  </div>
+
+  <!-- LOBBY SCREEN -->
+  <div id="lobby-screen" class="screen">
+    <div class="studio-bg-grid"></div>
+    <div class="aaa-panel lobby-panel">
+      <div class="lobby-header">
+        <div>
+          <div class="brand-tag">PRIVATE RACE LOBBY</div>
+          <h2>صالة الانتظار الخاصة</h2>
+        </div>
+        <div class="room-code-badge">
+          <span>CODE</span>
+          <strong id="display-room-code">-----</strong>
+          <button id="btn-copy-code" class="btn-small">نسخ</button>
+        </div>
+      </div>
+
+      <div class="lobby-body">
+        <div class="players-section">
+          <h3>المتسابقون (<span id="player-count">1</span>/<span id="player-max">12</span>)</h3>
+          <ul id="players-list" class="players-list"></ul>
+        </div>
+
+        <div class="settings-section">
+          <h3>إعدادات المضمار</h3>
+          <div class="form-group">
+            <label>المضمار (10 بيئات منزلية مصغرة)</label>
+            <select id="track-select" disabled>
+              <option value="playroom">1. غرفة الألعاب (Toy Playroom)</option>
+              <option value="kitchen">2. المطبخ (The Kitchen)</option>
+              <option value="garage">3. المرآب (The Garage)</option>
+              <option value="living">4. الصالون (Living Room)</option>
+              <option value="bedroom">5. غرفة النوم (The Bedroom)</option>
+              <option value="garden">6. الحديقة (Backyard Garden)</option>
+              <option value="study">7. مكتب الدراسة (Study Desk)</option>
+              <option value="bathroom">8. الحمام (The Bathroom)</option>
+              <option value="attic">9. العلية (The Attic)</option>
+              <option value="arcade">10. قبو الألعاب (Arcade Basement)</option>
+            </select>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>عدد اللفات</label>
+              <select id="laps-select" disabled>
+                <option value="1">1 لفة</option>
+                <option value="2">2 لفات</option>
+                <option value="3" selected>3 لفات</option>
+                <option value="5">5 لفات</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>أقصى عدد لاعبين</label>
+              <select id="lobby-max-select" disabled>
+                <option value="2">2</option>
+                <option value="4">4</option>
+                <option value="6">6</option>
+                <option value="8">8</option>
+                <option value="10">10</option>
+                <option value="12">12</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="lobby-buttons">
+            <button id="btn-ready" class="btn btn-secondary">جاهز للسباق</button>
+            <button id="btn-start-race" class="btn btn-primary" style="display:none;">بدء السباق</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RACING HUD -->
+  <div id="game-screen" class="screen">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Blur VFX Screen Overlays -->
+    <div id="vfx-nitro" class="vfx-layer vfx-nitro"></div>
+    <div id="vfx-repair" class="vfx-layer vfx-repair"></div>
+    <div id="vfx-damage" class="vfx-layer vfx-damage"></div>
+
+    <div id="hud">
+      <div class="hud-top-left">
+        <div class="hud-telemetry">
+          <span class="hud-tag">POS</span>
+          <strong id="hud-pos">1/1</strong>
+        </div>
+        <div class="hud-telemetry">
+          <span class="hud-tag">LAP</span>
+          <strong id="hud-lap">1/3</strong>
+        </div>
+        <div class="hud-telemetry track-name-tag">
+          <span class="hud-tag">STAGE</span>
+          <strong id="hud-stage">PLAYROOM</strong>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <div id="kill-feed" class="kill-feed"></div>
+      </div>
+
+      <div id="countdown-overlay" class="countdown-overlay" style="display:none;">3</div>
+      <div id="wreck-banner" class="wreck-banner" style="display:none;">تم تدمير السيارة — إعادة التموضع...</div>
+
+      <div class="hud-bottom-left">
+        <div class="health-container">
+          <div class="health-header">
+            <span>ARMOR INTEGRITY</span>
+            <b id="hud-hp-text">100%</b>
+          </div>
+          <div class="health-bar-bg">
+            <div id="hud-hp-bar" class="health-bar-fill" style="width:100%"></div>
+          </div>
+        </div>
+        <div class="powerups-slots" id="powerup-slots">
+          <div class="slot active" data-slot="0">EMPTY</div>
+          <div class="slot" data-slot="1">EMPTY</div>
+          <div class="slot" data-slot="2">EMPTY</div>
+        </div>
+      </div>
+
+      <div class="hud-bottom-right">
+        <div class="tachometer">
+          <div class="tach-ring"></div>
+          <span id="hud-speed">0</span>
+          <small>KM/H</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS SCREEN -->
+  <div id="results-screen" class="screen">
+    <div class="studio-bg-grid"></div>
+    <div class="aaa-panel results-panel">
+      <div class="brand-tag">RACE TELEMETRY // FINAL STANDINGS</div>
+      <h2>نتائج السباق النهائية</h2>
+      <ul id="results-list" class="players-list"></ul>
+      <button id="btn-back-lobby" class="btn btn-primary" style="display:none; margin-top:20px; width:100%;">العودة لصالة الانتظار</button>
+    </div>
+  </div>
+
+  <script src="tracks.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
