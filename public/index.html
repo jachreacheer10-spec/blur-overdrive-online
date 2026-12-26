@@ -233,7 +233,7 @@
     <div id="vfx-repair" class="vfx-layer vfx-repair"></div>
     <div id="vfx-damage" class="vfx-layer vfx-damage"></div>
 
-    <div id="hud">
+    <div id="hud" dir="ltr">
       <div class="hud-top-left">
         <div class="hud-telemetry">
           <span class="hud-tag">POS</span>
@@ -259,7 +259,9 @@
       <div class="hud-bottom-left">
         <div class="health-container">
           <div class="health-header">
-            <span>ARMOR INTEGRITY</span>
+            <span class="armor-ico-label">
+              <svg viewBox="0 0 24 24" class="ico-sm"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
+            </span>
             <b id="hud-hp-text">100%</b>
           </div>
           <div class="health-bar-bg">
@@ -286,22 +288,30 @@
         </div>
       </div>
 
-      <!-- Mobile & Tablet Touch Controls -->
+      <!-- Mobile & Tablet Touch Controls (Icons Only) -->
       <div id="touch-controls" class="touch-controls">
         <div class="touch-steer">
-          <button id="touch-left" class="touch-btn steer-btn" aria-label="يسار">◀</button>
-          <button id="touch-right" class="touch-btn steer-btn" aria-label="يمين">▶</button>
+          <button id="touch-left" class="touch-btn steer-btn" aria-label="Left">
+            <svg viewBox="0 0 24 24" class="ico-lg"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+          </button>
+          <button id="touch-right" class="touch-btn steer-btn" aria-label="Right">
+            <svg viewBox="0 0 24 24" class="ico-lg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+          </button>
         </div>
         <div class="touch-actions">
           <div class="touch-power-row">
-            <button id="touch-switch" class="touch-btn switch-touch-btn" aria-label="تبديل">
+            <button id="touch-switch" class="touch-btn switch-touch-btn" aria-label="Switch">
               <svg viewBox="0 0 24 24" class="ico"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
             </button>
-            <button id="touch-fire" class="touch-btn fire-btn" aria-label="إطلاق">⚡</button>
+            <button id="touch-fire" class="touch-btn fire-btn" aria-label="Fire"></button>
           </div>
           <div class="touch-pedals">
-            <button id="touch-brake" class="touch-btn brake-btn">فرامل</button>
-            <button id="touch-gas" class="touch-btn gas-btn">تسارع</button>
+            <button id="touch-brake" class="touch-btn brake-btn" aria-label="Brake">
+              <svg viewBox="0 0 24 24" class="ico-lg"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+            </button>
+            <button id="touch-gas" class="touch-btn gas-btn" aria-label="Gas">
+              <svg viewBox="0 0 24 24" class="ico-lg"><path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>
+            </button>
           </div>
         </div>
       </div>
