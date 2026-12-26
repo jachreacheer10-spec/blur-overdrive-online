@@ -257,47 +257,109 @@ window.addEventListener('keyup', (e) => {
   keys[e.code] = false;
 });
 
-function addCartoonDriver(parent, y, z, helmetColor, visorColor = 0x00f0ff) {
-  const driver = new THREE.Group();
-  const suitMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
-  const helmMat = new THREE.MeshStandardMaterial({ color: helmetColor, roughness: 0.35, metalness: 0.3 });
-  const visorMat = new THREE.MeshBasicMaterial({ color: visorColor });
+function createDecalTexture(bgHex, drawFn) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 256, 256);
+  drawFn(ctx);
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.55, 10), suitMat);
-  torso.position.y = 0.28;
+function addCartoonDriver(parent, y, z, helmetColor, visorColor = 0x00f0ff, style = 'racer') {
+  const driver = new THREE.Group();
+  const suitMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+  const helmMat = new THREE.MeshStandardMaterial({ color: helmetColor, roughness: 0.3, metalness: 0.25 });
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.5, 12), suitMat);
+  torso.position.y = 0.25;
   driver.add(torso);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 14), helmMat);
-  head.position.y = 0.72;
-  head.castShadow = true;
-  driver.add(head);
+  // Steering wheel in front of driver
+  const wheelRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.24, 0.04, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
+  );
+  wheelRim.position.set(0, 0.42, 0.42);
+  wheelRim.rotation.x = -0.5;
+  driver.add(wheelRim);
 
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.25), visorMat);
-  visor.position.set(0, 0.74, 0.28);
-  driver.add(visor);
+  if (style === 'alien') {
+    // Blue 3-eyed alien from UFO image
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 16), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 }));
+    head.position.y = 0.72;
+    driver.add(head);
+    [-0.14, 0, 0.14].forEach((ex, i) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      eye.position.set(ex, 0.76 + (i === 1 ? 0.07 : 0), 0.34);
+      driver.add(eye);
+    });
+  } else if (style === 'robot') {
+    // White/cyan robot with swept fin from Cyber Pod image
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 16), helmMat);
+    head.position.y = 0.72;
+    driver.add(head);
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 14), new THREE.MeshBasicMaterial({ color: visorColor }));
+    visor.position.set(0, 0.72, 0.1);
+    driver.add(visor);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.55, 6), helmMat);
+    fin.rotation.x = -0.7;
+    fin.position.set(0, 1.05, -0.15);
+    driver.add(fin);
+  } else {
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 16), helmMat);
+    head.position.y = 0.72;
+    head.castShadow = true;
+    driver.add(head);
+    const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.17, 0.24), new THREE.MeshBasicMaterial({ color: visorColor }));
+    goggles.position.set(0, 0.75, 0.27);
+    driver.add(goggles);
+  }
 
   driver.position.set(0, y, z);
   parent.add(driver);
   return driver;
 }
 
-function addChunkyWheel(group, wx, wy, wz, radius, width, tireColor, rimColor) {
+function addChunkyWheel(group, wx, wy, wz, radius, width, tireColor, rimColor, hollow = false) {
   const steerGroup = new THREE.Group();
   const spinGroup = new THREE.Group();
-  const tire = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, width, 18),
-    new THREE.MeshStandardMaterial({ color: tireColor, roughness: 0.85 })
-  );
-  tire.rotation.z = Math.PI / 2;
-  tire.castShadow = true;
-  spinGroup.add(tire);
 
-  const rim = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.04, 12),
-    new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.6, roughness: 0.25 })
-  );
-  rim.rotation.z = Math.PI / 2;
-  spinGroup.add(rim);
+  if (hollow) {
+    // Futuristic hollow ring wheel like Cyber Pod in Image 1!
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 0.78, radius * 0.24, 12, 24),
+      new THREE.MeshStandardMaterial({ color: tireColor, roughness: 0.3, metalness: 0.5 })
+    );
+    ring.rotation.y = Math.PI / 2;
+    spinGroup.add(ring);
+
+    const glow = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 0.62, 0.06, 8, 24),
+      new THREE.MeshBasicMaterial({ color: rimColor })
+    );
+    glow.rotation.y = Math.PI / 2;
+    spinGroup.add(glow);
+  } else {
+    const tire = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, width, 20),
+      new THREE.MeshStandardMaterial({ color: tireColor, roughness: 0.85 })
+    );
+    tire.rotation.z = Math.PI / 2;
+    tire.castShadow = true;
+    spinGroup.add(tire);
+
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.04, 12),
+      new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.65, roughness: 0.25 })
+    );
+    rim.rotation.z = Math.PI / 2;
+    spinGroup.add(rim);
+  }
 
   steerGroup.add(spinGroup);
   steerGroup.position.set(wx, wy, wz);
@@ -310,98 +372,138 @@ function createCarMesh(colorHex, carId) {
   const bodyGroup = new THREE.Group();
   group.add(bodyGroup);
 
-  const paintMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.45, roughness: 0.28 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.4, roughness: 0.28 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.5 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.2 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.55 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.2 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, metalness: 0.15, roughness: 0.08, transparent: true, opacity: 0.52 });
 
   const wheels = [];
   const taillights = [];
 
   if (carId === 'phantom') {
-    // GALAXY UFO (Flying Saucer with alien pilot & glowing dome!)
-    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.7, 0.7, 24), paintMat);
-    saucer.position.y = 0.85;
+    // GALAXY UFO — Pink & Cyan striped saucer + yellow dome lights + 3-eyed alien in glass dome!
+    const ufoTex = createDecalTexture('#ec4899', (ctx) => {
+      ctx.fillStyle = '#38bdf8';
+      for (let i = 0; i < 8; i += 2) {
+        ctx.beginPath();
+        ctx.moveTo(128, 128);
+        ctx.arc(128, 128, 128, (i * Math.PI) / 4, ((i + 1) * Math.PI) / 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+    const saucer = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 2.75, 0.72, 28),
+      new THREE.MeshStandardMaterial({ map: ufoTex, roughness: 0.3 })
+    );
+    saucer.position.y = 0.88;
     saucer.castShadow = true;
     bodyGroup.add(saucer);
 
-    const rimBand = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.18, 10, 28), goldMat);
-    rimBand.rotation.x = Math.PI / 2;
-    rimBand.position.y = 0.85;
-    bodyGroup.add(rimBand);
+    const underBowl = new THREE.Mesh(new THREE.SphereGeometry(2.0, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x818cf8, roughness: 0.4 }));
+    underBowl.position.y = 0.65;
+    bodyGroup.add(underBowl);
 
-    // Glowing yellow dome lights around rim
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      bulb.position.set(Math.cos(a) * 2.15, 1.15, Math.sin(a) * 2.15);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      bulb.position.set(Math.cos(a) * 2.15, 1.24, Math.sin(a) * 2.15);
       bodyGroup.add(bulb);
     }
 
-    // Alien pilot inside transparent glass dome
-    addCartoonDriver(bodyGroup, 0.95, 0, 0x39ff14, 0xff007f);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 14, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
-    dome.position.y = 1.15;
+    addCartoonDriver(bodyGroup, 1.0, 0, 0x38bdf8, 0xfef08a, 'alien');
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.3, 20, 16, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
+    dome.position.y = 1.22;
     bodyGroup.add(dome);
 
-    // Invisible hover wheels for steering/physics compatibility
     [[-1.6, 0.45, 1.2], [1.6, 0.45, 1.2], [-1.6, 0.45, -1.2], [1.6, 0.45, -1.2]].forEach(([wx, wy, wz]) => {
       const w = addChunkyWheel(group, wx, wy, wz, 0.35, 0.2, 0x00f0ff, 0x38bdf8);
       w.steerGroup.visible = false;
       wheels.push(w);
     });
   } else if (carId === 'titan') {
-    // MONSTER BUS (Lifted retro VW-style bus on massive monster truck tires!)
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.4, 4.4), darkMat);
-    chassis.position.y = 1.1;
-    bodyGroup.add(chassis);
+    // MONSTER BUS ("BUGGED" style) — Cream & Red Kombi Bus lifted on massive monster tires with visible axles!
+    const busShape = new THREE.Shape();
+    busShape.moveTo(-2.15, 1.15);
+    busShape.lineTo(2.15, 1.15);
+    busShape.lineTo(2.25, 2.0);
+    busShape.lineTo(1.9, 2.85);
+    busShape.lineTo(-2.05, 2.85);
+    busShape.lineTo(-2.15, 2.0);
+    busShape.closePath();
 
-    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.85, 4.5), paintMat);
-    lowerBody.position.y = 1.65;
-    lowerBody.castShadow = true;
-    bodyGroup.add(lowerBody);
+    const busGeo = new THREE.ExtrudeGeometry(busShape, { depth: 2.1, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.14, bevelThickness: 0.14 });
+    busGeo.rotateY(Math.PI / 2);
+    busGeo.translate(-1.05, 0, 0);
 
-    const upperCabin = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.75, 4.1), whiteMat);
-    upperCabin.position.y = 2.4;
-    upperCabin.castShadow = true;
-    bodyGroup.add(upperCabin);
+    const busBody = new THREE.Mesh(busGeo, new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 }));
+    busBody.castShadow = true;
+    bodyGroup.add(busBody);
 
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 0.12), glassMat);
-    windshield.position.set(0, 2.4, 2.06);
+    // Painted lower stripe
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.72, 4.6), paintMat);
+    stripe.position.set(0, 1.55, 0);
+    bodyGroup.add(stripe);
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.55, 0.18), glassMat);
+    windshield.position.set(0, 2.45, 2.15);
+    windshield.rotation.x = -0.2;
     bodyGroup.add(windshield);
 
-    const bullBar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.25), whiteMat);
-    bullBar.position.set(0, 1.35, 2.35);
-    bodyGroup.add(bullBar);
+    // Visible lifted suspension axles
+    [1.55, -1.55].forEach((az) => {
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.1, 10), darkMat);
+      axle.rotation.z = Math.PI / 2;
+      axle.position.set(0, 0.85, az);
+      group.add(axle);
+    });
 
-    addCartoonDriver(bodyGroup, 1.9, 0.8, 0xfacc15, 0x1e293b);
+    addCartoonDriver(bodyGroup, 1.85, 0.9, 0xf97316, 0x0f172a);
 
-    [[-1.55, 0.82, 1.55], [1.55, 0.82, 1.55], [-1.55, 0.82, -1.55], [1.55, 0.82, -1.55]].forEach(([wx, wy, wz]) => {
-      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.82, 0.65, 0x111827, colorHex));
+    [[-1.65, 0.85, 1.55], [1.65, 0.85, 1.55], [-1.65, 0.85, -1.55], [1.65, 0.85, -1.55]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.85, 0.68, 0x111827, colorHex));
     });
   } else if (carId === 'touge') {
-    // ROVER 6X6 (6 chunky orange/colored wheels, space nose cone, radar & astronaut!)
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 4.6), whiteMat);
-    hull.position.y = 0.75;
+    // ROVER 6X6 — Sloped wedge nose with Planet/Rocket decal, 6 chunky orange wheels & astronaut!
+    const wedgeShape = new THREE.Shape();
+    wedgeShape.moveTo(-2.2, 0.45);
+    wedgeShape.lineTo(2.35, 0.45);
+    wedgeShape.lineTo(2.35, 0.75);
+    wedgeShape.lineTo(0.4, 1.25);
+    wedgeShape.lineTo(-2.1, 1.25);
+    wedgeShape.closePath();
+
+    const wedgeGeo = new THREE.ExtrudeGeometry(wedgeShape, { depth: 1.9, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.1, bevelThickness: 0.1 });
+    wedgeGeo.rotateY(Math.PI / 2);
+    wedgeGeo.translate(-0.95, 0, 0);
+
+    const hull = new THREE.Mesh(wedgeGeo, new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 }));
     hull.castShadow = true;
     bodyGroup.add(hull);
 
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 2.2), paintMat);
-    stripe.position.set(0, 1.12, 1.1);
-    stripe.rotation.x = 0.15;
-    bodyGroup.add(stripe);
+    // Planet & Rocket hood decal
+    const decalTex = createDecalTexture('#1e3a8a', (ctx) => {
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(128, 128, 56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.ellipse(128, 128, 95, 28, -0.35, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    const hoodDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshStandardMaterial({ map: decalTex }));
+    hoodDecal.rotation.x = -Math.PI / 2 + 0.25;
+    hoodDecal.position.set(0, 1.06, 1.35);
+    bodyGroup.add(hoodDecal);
 
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 0.15), glassMat);
-    windshield.position.set(0, 1.25, 0.4);
-    windshield.rotation.x = -0.3;
-    bodyGroup.add(windshield);
-
-    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 8), goldMat);
-    antenna.position.set(-0.7, 1.7, -1.8);
+    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 8), goldMat);
+    antenna.position.set(-0.7, 1.85, -1.8);
     bodyGroup.add(antenna);
 
-    addCartoonDriver(bodyGroup, 0.95, -0.3, 0xf8fafc, 0xf97316);
+    addCartoonDriver(bodyGroup, 1.15, -0.25, 0xf8fafc, 0xf97316);
 
     [
       [-1.35, 0.56, 1.6], [1.35, 0.56, 1.6],
@@ -411,67 +513,75 @@ function createCarMesh(colorHex, carId) {
       wheels.push(addChunkyWheel(group, wx, wy, wz, 0.56, 0.45, 0xf97316, colorHex));
     });
   } else if (carId === 'viper') {
-    // CYBER POD (Sleek futuristic pod with glowing ring wheels & robot pilot!)
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.7, 4.4), whiteMat);
-    pod.position.y = 0.65;
+    // CYBER POD — Smooth rounded white/cyan pod + hollow glowing ring wheels + robot driver!
+    const podShape = new THREE.Shape();
+    podShape.moveTo(-2.1, 0.45);
+    podShape.quadraticCurveTo(-2.4, 0.9, -1.6, 1.15);
+    podShape.lineTo(0.8, 1.15);
+    podShape.quadraticCurveTo(2.4, 1.0, 2.45, 0.6);
+    podShape.lineTo(2.2, 0.4);
+    podShape.closePath();
+
+    const podGeo = new THREE.ExtrudeGeometry(podShape, { depth: 1.7, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.18, bevelThickness: 0.18 });
+    podGeo.rotateY(Math.PI / 2);
+    podGeo.translate(-0.85, 0, 0);
+
+    const pod = new THREE.Mesh(podGeo, whiteMat);
     pod.castShadow = true;
     bodyGroup.add(pod);
 
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 2.2), paintMat);
-    canopy.position.set(0, 1.0, 0.85);
-    canopy.rotation.x = 0.18;
-    bodyGroup.add(canopy);
+    const cyanCanopy = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14), new THREE.MeshStandardMaterial({ color: 0x00f0ff, roughness: 0.15, metalness: 0.3 }));
+    cyanCanopy.scale.set(0.9, 0.42, 1.65);
+    cyanCanopy.position.set(0, 1.05, 0.75);
+    bodyGroup.add(cyanCanopy);
 
-    // Twin swept tail fins
-    [-0.85, 0.85].forEach((x) => {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.8, 1.3), paintMat);
-      fin.position.set(x, 1.15, -1.6);
-      fin.rotation.x = -0.35;
-      bodyGroup.add(fin);
-    });
+    addCartoonDriver(bodyGroup, 0.95, -0.35, 0xe2e8f0, 0x00f0ff, 'robot');
 
-    addCartoonDriver(bodyGroup, 0.85, -0.35, 0xe2e8f0, 0x00f0ff);
-
-    [[-1.25, 0.62, 1.45], [1.25, 0.62, 1.45], [-1.25, 0.62, -1.45], [1.25, 0.62, -1.45]].forEach(([wx, wy, wz]) => {
-      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.62, 0.42, 0x0f172a, 0x00f0ff));
+    [[-1.3, 0.66, 1.45], [1.3, 0.66, 1.45], [-1.3, 0.66, -1.45], [1.3, 0.66, -1.45]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.66, 0.42, 0x38bdf8, 0x00f0ff, true));
     });
   } else {
-    // HOTROD (Open-top Tiny Turbo Hotrod with supercharger blower & 6 golden exhaust pipes!)
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 4.7), paintMat);
-    body.position.y = 0.72;
-    body.castShadow = true;
-    bodyGroup.add(body);
+    // HOTROD BUGGY (Image 2 Red Buggy) — Rounded fenders, black roll-cage bumper, 6 curved golden pipes!
+    const mainTub = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.7, 4.1), paintMat);
+    mainTub.position.set(0, 0.75, 0);
+    mainTub.castShadow = true;
+    bodyGroup.add(mainTub);
 
-    // Exposed V8 Supercharger on hood
-    const blower = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.95), darkMat);
-    blower.position.set(0, 1.25, 1.35);
+    // Rounded bulging wheel fenders!
+    [[-0.95, 0.8, 1.35], [0.95, 0.8, 1.35], [-1.0, 0.9, -1.35], [1.0, 0.9, -1.35]].forEach(([fx, fy, fz]) => {
+      const fender = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 12), paintMat);
+      fender.scale.set(0.65, 0.75, 1.25);
+      fender.position.set(fx, fy, fz);
+      fender.castShadow = true;
+      bodyGroup.add(fender);
+    });
+
+    // Black front roll-cage bumper
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.55, 0.35), darkMat);
+    bumper.position.set(0, 0.68, 2.22);
+    bodyGroup.add(bumper);
+
+    // Exposed V8 Supercharger
+    const blower = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.85), darkMat);
+    blower.position.set(0, 1.28, 1.15);
     bodyGroup.add(blower);
-    const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.7, 10), goldMat);
-    intake.rotation.z = Math.PI / 2;
-    intake.position.set(0, 1.55, 1.45);
-    bodyGroup.add(intake);
 
-    // 3+3 Curved Golden Exhaust Pipes sticking out the sides!
-    [-1.22, 1.22].forEach((x) => {
-      [-0.8, -1.25, -1.7].forEach((z, idx) => {
-        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.0 + idx * 0.15, 8), goldMat);
-        pipe.position.set(x, 1.15 + idx * 0.12, z);
-        pipe.rotation.z = x > 0 ? -0.35 : 0.35;
-        pipe.rotation.x = -0.3;
+    // 3+3 Curved Golden Exhaust Pipes sweeping up!
+    [-1.08, 1.08].forEach((x) => {
+      [-0.7, -1.15, -1.6].forEach((z, idx) => {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.1 + idx * 0.18, 10), goldMat);
+        pipe.position.set(x, 1.25 + idx * 0.14, z);
+        pipe.rotation.z = x > 0 ? -0.45 : 0.45;
+        pipe.rotation.x = -0.35;
         bodyGroup.add(pipe);
       });
     });
 
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.45, 0.12), glassMat);
-    windshield.position.set(0, 1.28, 0.45);
-    windshield.rotation.x = -0.35;
-    bodyGroup.add(windshield);
+    addCartoonDriver(bodyGroup, 0.95, -0.25, 0xff007f, 0xfacc15);
 
-    addCartoonDriver(bodyGroup, 0.9, -0.35, 0xff007f, 0xfacc15);
-
-    [[-1.3, 0.52, 1.55], [1.3, 0.52, 1.55], [-1.35, 0.68, -1.55], [1.35, 0.68, -1.55]].forEach(([wx, wy, wz], idx) => {
-      const r = idx >= 2 ? 0.68 : 0.52;
-      wheels.push(addChunkyWheel(group, wx, wy, wz, r, 0.46, 0x0f172a, goldMat.color));
+    [[-1.35, 0.55, 1.55], [1.35, 0.55, 1.55], [-1.4, 0.7, -1.55], [1.4, 0.7, -1.55]].forEach(([wx, wy, wz], idx) => {
+      const r = idx >= 2 ? 0.7 : 0.55;
+      wheels.push(addChunkyWheel(group, wx, wy, wz, r, 0.48, 0x0f172a, 0xf8fafc));
     });
   }
 
@@ -479,12 +589,12 @@ function createCarMesh(colorHex, carId) {
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
   [-0.72, 0.72].forEach((x) => {
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), headMat);
-    hl.position.set(x, carId === 'titan' ? 1.6 : 0.75, 2.32);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), headMat);
+    hl.position.set(x, carId === 'titan' ? 1.65 : 0.8, 2.25);
     bodyGroup.add(hl);
 
     const tl = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 0.12), tailMat);
-    tl.position.set(x, carId === 'titan' ? 1.6 : 0.85, -2.35);
+    tl.position.set(x, carId === 'titan' ? 1.65 : 0.9, -2.25);
     bodyGroup.add(tl);
     taillights.push(tl);
   });
@@ -492,7 +602,7 @@ function createCarMesh(colorHex, carId) {
   // Neon Underglow
   const underglow = new THREE.Mesh(
     new THREE.PlaneGeometry(2.6, 4.2),
-    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
   );
   underglow.rotation.x = Math.PI / 2;
   underglow.position.y = 0.08;
