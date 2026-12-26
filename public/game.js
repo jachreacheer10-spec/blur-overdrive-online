@@ -294,6 +294,33 @@ if (touchFireBtn) {
   touchFireBtn.addEventListener('mousedown', triggerFire);
 }
 
+const POWERUP_ICONS = {
+  shunt: '<svg viewBox="0 0 24 24"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>',
+  nitro: '<svg viewBox="0 0 24 24"><path d="M13 3L4 14h6l-1 7 9-11h-6l1-7zM19 14l-3 7 6-7h-3z"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>',
+  mine: '<svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2v1.07a7 7 0 0 1 3.54 1.47l.76-.76a2 2 0 1 1 2.83 2.83l-.76.76A7 7 0 0 1 21.84 13H23a2 2 0 1 1 0 4h-1.16a7 7 0 0 1-1.47 3.54l.76.76a2 2 0 1 1-2.83 2.83l-.76-.76A7 7 0 0 1 14 24.84V26a2 2 0 1 1-4 0v-1.16a7 7 0 0 1-3.54-1.47l-.76.76a2 2 0 1 1-2.83-2.83l.76-.76A7 7 0 0 1 2.16 17H1a2 2 0 1 1 0-4h1.16a7 7 0 0 1 1.47-3.54l-.76-.76a2 2 0 1 1 2.83-2.83l.76.76A7 7 0 0 1 10 5.07V4a2 2 0 0 1 2-2z"/></svg>',
+  repair: '<svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>',
+  empty: '<svg viewBox="0 0 24 24" style="opacity:0.22"><circle cx="12" cy="12" r="5"/></svg>'
+};
+
+function switchPowerupSlot() {
+  activeSlot = (activeSlot + 1) % 3;
+  updatePowerupHUD();
+}
+
+const btnSwitchPowerup = document.getElementById('btn-switch-powerup');
+if (btnSwitchPowerup) {
+  btnSwitchPowerup.addEventListener('touchstart', (e) => { e.preventDefault(); switchPowerupSlot(); }, { passive: false });
+  btnSwitchPowerup.addEventListener('click', switchPowerupSlot);
+}
+
+const touchSwitchBtn = document.getElementById('touch-switch');
+if (touchSwitchBtn) {
+  touchSwitchBtn.addEventListener('touchstart', (e) => { e.preventDefault(); switchPowerupSlot(); }, { passive: false });
+  touchSwitchBtn.addEventListener('click', switchPowerupSlot);
+}
+
 // Tap any powerup slot to select (or fire if already active)
 document.querySelectorAll('#powerup-slots .slot').forEach((slotEl) => {
   const onTap = (e) => {
@@ -832,13 +859,30 @@ function updatePowerupHUD() {
     el.classList.toggle('active', idx === activeSlot);
     const p = myPowerups[idx];
     if (p) {
-      el.textContent = p.name;
-      el.style.borderColor = '#' + p.color.toString(16).padStart(6, '0');
+      const hex = '#' + p.color.toString(16).padStart(6, '0');
+      el.innerHTML = POWERUP_ICONS[p.id] || POWERUP_ICONS.empty;
+      el.style.color = hex;
+      el.style.borderColor = idx === activeSlot ? '#00f0ff' : hex;
     } else {
-      el.textContent = 'EMPTY';
-      el.style.borderColor = 'rgba(255,255,255,0.18)';
+      el.innerHTML = POWERUP_ICONS.empty;
+      el.style.color = '#64748b';
+      el.style.borderColor = idx === activeSlot ? '#00f0ff' : 'rgba(255,255,255,0.18)';
     }
   });
+
+  if (touchFireBtn) {
+    const activeP = myPowerups[activeSlot];
+    if (activeP) {
+      const hex = '#' + activeP.color.toString(16).padStart(6, '0');
+      touchFireBtn.innerHTML = POWERUP_ICONS[activeP.id];
+      touchFireBtn.style.color = hex;
+      touchFireBtn.style.borderColor = hex;
+    } else {
+      touchFireBtn.innerHTML = POWERUP_ICONS.empty;
+      touchFireBtn.style.color = '#64748b';
+      touchFireBtn.style.borderColor = 'rgba(255,255,255,0.2)';
+    }
+  }
 }
 
 function fireActivePowerup() {

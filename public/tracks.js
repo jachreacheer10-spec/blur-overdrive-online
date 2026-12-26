@@ -454,6 +454,63 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     scene.add(mesh);
   });
 
+function createPickupMesh(type) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: type.color });
+  const wireMat = new THREE.MeshBasicMaterial({ color: type.color, wireframe: true });
+
+  if (type.id === 'shunt') {
+    // 3D Rocket / Homing Bomb
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.4, 8), mat);
+    body.rotation.x = Math.PI / 2;
+    g.add(body);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.1, 8, 20), wireMat);
+    g.add(ring);
+  } else if (type.id === 'bolt') {
+    // 3D Lightning / Energy Bolt
+    const top = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 4), mat);
+    top.position.set(0.25, 0.5, 0);
+    top.rotation.z = -0.35;
+    g.add(top);
+    const bot = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 4), mat);
+    bot.position.set(-0.25, -0.5, 0);
+    bot.rotation.z = Math.PI - 0.35;
+    g.add(bot);
+  } else if (type.id === 'nitro') {
+    // 3D Double Speed Chevron / Turbo
+    [-0.45, 0.45].forEach((zOff) => {
+      const chev = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.2, 3), mat);
+      chev.rotation.x = Math.PI / 2;
+      chev.position.z = zOff;
+      g.add(chev);
+    });
+  } else if (type.id === 'shield') {
+    // 3D Hexagonal Shield Dome
+    const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.45, 0), wireMat);
+    g.add(dome);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), mat);
+    g.add(core);
+  } else if (type.id === 'mine') {
+    // 3D Spiked Mine
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 12), mat);
+    g.add(sphere);
+    [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach(([dx, dy, dz]) => {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.7, 6), mat);
+      spike.position.set(dx * 1.15, dy * 1.15, dz * 1.15);
+      spike.lookAt(dx * 3, dy * 3, dz * 3);
+      spike.rotateX(Math.PI / 2);
+      g.add(spike);
+    });
+  } else {
+    // REPAIR: 3D Medical Cross (+)
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.65), mat);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 0.65), mat);
+    g.add(vBar, hBar);
+  }
+
+  return g;
+}
+
   // Pickups at exact 3D track elevation
   const pickups = [];
   for (let i = 25; i < points.length - 15; i += 32) {
@@ -463,12 +520,9 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     const right = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize();
     const laneOffset = ((pickups.length % 3) - 1) * 10;
     const type = powerupTypes[Math.floor(Math.random() * powerupTypes.length)];
-    const mesh = new THREE.Mesh(
-      new THREE.OctahedronGeometry(1.7, 0),
-      new THREE.MeshBasicMaterial({ color: type.color, wireframe: true })
-    );
+    const mesh = createPickupMesh(type);
     mesh.position.copy(p).addScaledVector(right, laneOffset);
-    mesh.position.y = p.y + 1.8;
+    mesh.position.y = p.y + 1.9;
     scene.add(mesh);
     pickups.push({ mesh, type, active: true, index: pickups.length, respawnAt: 0 });
   }
