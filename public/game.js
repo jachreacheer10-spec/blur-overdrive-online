@@ -6,7 +6,8 @@ const CAR_CATALOG = [
   { id: 'viper', code: 'CYBER POD', sub: 'سرعة قصوى', speed: 98, grip: 68, armor: 70, maxSpeed: 1.36, accel: 0.034, turn: 0.034, maxHp: 90 },
   { id: 'touge', code: 'ROVER 6X6', sub: 'ثبات عالي', speed: 78, grip: 98, armor: 75, maxSpeed: 1.10, accel: 0.032, turn: 0.056, maxHp: 95 },
   { id: 'titan', code: 'MONSTER BUS', sub: 'مدرّعة', speed: 74, grip: 72, armor: 100, maxSpeed: 1.05, accel: 0.025, turn: 0.036, maxHp: 145 },
-  { id: 'phantom', code: 'GALAXY UFO', sub: 'خفيف فائق', speed: 94, grip: 90, armor: 60, maxSpeed: 1.30, accel: 0.038, turn: 0.050, maxHp: 75 }
+  { id: 'phantom', code: 'GALAXY UFO', sub: 'خفيف فائق', speed: 94, grip: 90, armor: 60, maxSpeed: 1.30, accel: 0.038, turn: 0.050, maxHp: 75 },
+  { id: 'dzvan', code: 'DZ POWER', sub: 'شاحنة البث', speed: 82, grip: 80, armor: 95, maxSpeed: 1.15, accel: 0.029, turn: 0.042, maxHp: 130 }
 ];
 
 // UI Elements
@@ -461,7 +462,120 @@ function createCarMesh(colorHex, carId) {
   const wheels = [];
   const taillights = [];
 
-  if (carId === 'phantom') {
+  } else if (carId === 'dzvan') {
+    // DZ POWER — NEWS LIVE SATELLITE VAN
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf5f2e9, roughness: 0.35 });
+    const greyBumperMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.6 });
+
+    // Sprinter van sculpted profile
+    const vanShape = new THREE.Shape();
+    vanShape.moveTo(-2.35, 0.42);
+    vanShape.lineTo(2.4, 0.42);
+    vanShape.lineTo(2.45, 0.92);
+    vanShape.lineTo(1.75, 1.15);
+    vanShape.lineTo(0.95, 2.15);
+    vanShape.lineTo(-2.25, 2.15);
+    vanShape.lineTo(-2.35, 1.1);
+    vanShape.closePath();
+
+    const vanGeo = new THREE.ExtrudeGeometry(vanShape, { depth: 2.0, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.12, bevelThickness: 0.12 });
+    vanGeo.rotateY(Math.PI / 2);
+    vanGeo.translate(-1.0, 0, 0);
+    const vanBody = new THREE.Mesh(vanGeo, creamMat);
+    vanBody.castShadow = true;
+    bodyGroup.add(vanBody);
+
+    // Front & rear grey bumpers + grille
+    const fBumper = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.32, 0.25), greyBumperMat);
+    fBumper.position.set(0, 0.52, 2.45);
+    bodyGroup.add(fBumper);
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.1), darkMat);
+    grille.position.set(0, 0.82, 2.42);
+    bodyGroup.add(grille);
+
+    // Sloped front windshield + driver
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.78, 0.12), glassMat);
+    windshield.position.set(0, 1.62, 1.42);
+    windshield.rotation.x = -0.62;
+    bodyGroup.add(windshield);
+    addCartoonDriver(bodyGroup, 1.05, 0.75, 0x1e3a8a, 0xfef08a);
+
+    // Side DZ POWER graphic panel + blue/red stripes
+    const dzTex = createDecalTexture('#f5f2e9', (ctx) => {
+      // Blue bottom band
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(0, 185, 256, 71);
+      // Red diagonal stripe
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(0, 185);
+      ctx.lineTo(130, 145);
+      ctx.lineTo(256, 145);
+      ctx.lineTo(256, 175);
+      ctx.lineTo(135, 175);
+      ctx.lineTo(0, 215);
+      ctx.closePath();
+      ctx.fill();
+      // DZ POWER text
+      ctx.font = '900 84px Arial';
+      ctx.fillStyle = '#1e293b';
+      ctx.fillText('D', 24, 115);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillText('Z', 94, 115);
+      ctx.font = '900 32px Arial';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('POWER', 26, 152);
+    });
+    const dzMat = new THREE.MeshStandardMaterial({ map: dzTex, roughness: 0.35 });
+    [-1.13, 1.13].forEach((sx) => {
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.45), dzMat);
+      panel.position.set(sx, 1.25, -1.1);
+      panel.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      bodyGroup.add(panel);
+    });
+
+    // Open Broadcast Studio Bay (glowing monitors inside right side)
+    const studioBay = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.05, 1.15), darkMat);
+    studioBay.position.set(1.06, 1.25, 0.35);
+    bodyGroup.add(studioBay);
+    const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.52), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+    monitor.position.set(1.12, 1.42, 0.35);
+    bodyGroup.add(monitor);
+
+    // Roof rails, comms pod & Satellite Dish!
+    [-0.78, 0.78].forEach((rx) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 3.0), darkMat);
+      rail.position.set(rx, 2.32, -0.5);
+      bodyGroup.add(rail);
+    });
+    const acPod = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.22, 0.95), creamMat);
+    acPod.position.set(0, 2.35, 0.35);
+    bodyGroup.add(acPod);
+
+    // Satellite Dish Assembly
+    const dishGroup = new THREE.Group();
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.55, 10), greyBumperMat);
+    mast.position.y = 0.25;
+    dishGroup.add(mast);
+    const bowl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.82, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, side: THREE.DoubleSide })
+    );
+    bowl.position.set(0, 0.85, 0);
+    bowl.rotation.x = Math.PI * 0.65;
+    dishGroup.add(bowl);
+    const feedArm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.8, 8), greyBumperMat);
+    feedArm.position.set(0, 0.95, 0.45);
+    feedArm.rotation.x = 0.8;
+    dishGroup.add(feedArm);
+    dishGroup.position.set(0, 2.25, -1.05);
+    dishGroup.rotation.y = 0.4;
+    bodyGroup.add(dishGroup);
+
+    [[-1.12, 0.48, 1.55], [1.12, 0.48, 1.55], [-1.12, 0.48, -1.45], [1.12, 0.48, -1.45]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.48, 0.36, 0x111827, 0x94a3b8));
+    });
+  } else if (carId === 'phantom') {
     // GALAXY UFO — Pink & Cyan striped saucer + yellow dome lights + 3-eyed alien in glass dome!
     const ufoTex = createDecalTexture('#ec4899', (ctx) => {
       ctx.fillStyle = '#38bdf8';
