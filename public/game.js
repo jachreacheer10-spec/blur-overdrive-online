@@ -212,8 +212,9 @@ socket.on('backToLobby', (room) => {
 // ========================
 // 3D RACING ENGINE + BLUR VFX
 // ========================
-let scene, camera, renderer, animFrameId;
+let scene, camera, renderer, composer = null, animFrameId;
 let trackPoints = [];
+let trackCausticsTex = null;
 let myCar = null;
 let remoteCars = new Map();
 let pickups = [];
@@ -448,15 +449,51 @@ function addChunkyWheel(group, wx, wy, wz, radius, width, tireColor, rimColor, h
   return { steerGroup, spinGroup };
 }
 
+function enhanceWithFresnelAndSSS(material, rimColorHex = 0x00f0ff, sssColorHex = 0xff7b54) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = { value: new THREE.Color(rimColorHex) };
+    shader.uniforms.uSssColor = { value: new THREE.Color(sssColorHex) };
+    shader.fragmentShader =
+      `uniform vec3 uRimColor;\nuniform vec3 uSssColor;\n` +
+      shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `
+        // Fresnel Rim Light + Subsurface Scattering approximation
+        vec3 viewDirN = normalize(vViewPosition);
+        float fresnel = pow(1.0 - clamp(dot(normal, viewDirN), 0.0, 1.0), 3.0);
+        gl_FragColor.rgb += uRimColor * fresnel * 0.35;
+        float sssWrap = clamp(0.45 - dot(normal, vec3(0.3, 0.8, 0.4)), 0.0, 1.0);
+        gl_FragColor.rgb += uSssColor * sssWrap * 0.12;
+        #include <dithering_fragment>
+        `
+      );
+  };
+  return material;
+}
+
 function createCarMesh(colorHex, carId) {
   const group = new THREE.Group();
   const bodyGroup = new THREE.Group();
   group.add(bodyGroup);
 
-  const paintMat = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.4, roughness: 0.28 });
+  const paintMat = enhanceWithFresnelAndSSS(
+    new THREE.MeshPhysicalMaterial({
+      color: colorHex,
+      metalness: 0.48,
+      roughness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08
+    }),
+    colorHex,
+    colorHex
+  );
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.5 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.2 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.18 });
+  const whiteMat = enhanceWithFresnelAndSSS(
+    new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.28, clearcoat: 0.8 }),
+    0x38bdf8,
+    0xfff1f2
+  );
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, metalness: 0.15, roughness: 0.08, transparent: true, opacity: 0.52 });
 
   const wheels = [];
@@ -889,7 +926,22 @@ function init3DScene(room, grid) {
   const built = buildThemedTrack(scene, room.track, POWERUP_TYPES);
   trackPoints = built.points;
   pickups = built.pickups;
+  trackCausticsTex = built.causticsTex || null;
   document.getElementById('hud-stage').textContent = built.trackName;
+
+  // Emissive Bloom Post-Processing (UnrealBloomPass) + ACES Filmic
+  composer = null;
+  if (typeof THREE.EffectComposer === 'function' && typeof THREE.UnrealBloomPass === 'function') {
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    const bloomPass = new THREE.UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.42, // subtle realistic emissive bloom strength
+      0.55, // radius
+      0.78  // threshold so only bright headlights/neon/flames bloom
+    );
+    composer.addPass(bloomPass);
+  }
 
   // Generate metallic environment reflections from sky & floor
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -1443,7 +1495,16 @@ function gameLoop() {
     camera.lookAt(myCar.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)));
   }
 
-  renderer.render(scene, camera);
+  if (trackCausticsTex) {
+    trackCausticsTex.offset.x = (trackCausticsTex.offset.x + 0.0012) % 1;
+    trackCausticsTex.offset.y = (trackCausticsTex.offset.y + 0.0008) % 1;
+  }
+
+  if (composer) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 }
 
 function stopGameLoop() {
@@ -1542,6 +1603,7 @@ window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (composer) composer.setSize(window.innerWidth, window.innerHeight);
   }
 });
 

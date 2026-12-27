@@ -151,45 +151,157 @@ const TRACK_CONFIGS = {
   }
 };
 
-function createAsphaltTexture(baseHex) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
+function hash2D(x, y) {
+  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
 
-  ctx.fillStyle = '#' + baseHex.toString(16).padStart(6, '0');
-  ctx.fillRect(0, 0, 512, 512);
+function smoothNoise(x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash2D(ix, iy);
+  const b = hash2D(ix + 1, iy);
+  const c = hash2D(ix, iy + 1);
+  const d = hash2D(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
 
-  // Fine asphalt grain
-  for (let i = 0; i < 9000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const v = Math.random() > 0.5 ? 255 : 0;
-    ctx.fillStyle = `rgba(${v},${v},${v},0.06)`;
-    ctx.fillRect(x, y, 2, 2);
+function createRoadPBRMaps(baseHex) {
+  const size = 256;
+  const heightField = new Float32Array(size * size);
+
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = size;
+  diffCanvas.height = size;
+  const dCtx = diffCanvas.getContext('2d');
+  dCtx.fillStyle = '#' + baseHex.toString(16).padStart(6, '0');
+  dCtx.fillRect(0, 0, size, size);
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d');
+
+  const aoCanvas = document.createElement('canvas');
+  aoCanvas.width = size;
+  aoCanvas.height = size;
+  const aCtx = aoCanvas.getContext('2d');
+
+  const dImg = dCtx.getImageData(0, 0, size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const aImg = aCtx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = y * size + x;
+      // Multi-octave procedural noise
+      const n =
+        smoothNoise(x * 0.12, y * 0.12) * 0.55 +
+        smoothNoise(x * 0.35, y * 0.35) * 0.30 +
+        hash2D(x, y) * 0.15;
+      heightField[idx] = n;
+
+      const p = idx * 4;
+      const shade = (n - 0.5) * 26;
+      dImg.data[p] = Math.max(0, Math.min(255, dImg.data[p] + shade));
+      dImg.data[p + 1] = Math.max(0, Math.min(255, dImg.data[p + 1] + shade));
+      dImg.data[p + 2] = Math.max(0, Math.min(255, dImg.data[p + 2] + shade));
+
+      // Roughness map: smoother tire tracks, rougher aggregate
+      const inTireTrack = (x > 65 && x < 90) || (x > 165 && x < 190);
+      const roughVal = inTireTrack ? 85 + n * 40 : 145 + n * 75;
+      rImg.data[p] = rImg.data[p + 1] = rImg.data[p + 2] = roughVal;
+      rImg.data[p + 3] = 255;
+
+      // Ambient Occlusion map: darker near road edges
+      const edgeDist = Math.min(x, size - 1 - x) / (size * 0.5);
+      const aoVal = Math.min(255, Math.floor(135 + edgeDist * 120));
+      aImg.data[p] = aImg.data[p + 1] = aImg.data[p + 2] = aoVal;
+      aImg.data[p + 3] = 255;
+    }
   }
 
-  // Subtle tire tracks
-  ctx.fillStyle = 'rgba(0,0,0,0.16)';
-  ctx.fillRect(140, 0, 38, 512);
-  ctx.fillRect(334, 0, 38, 512);
+  dCtx.putImageData(dImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  aCtx.putImageData(aImg, 0, 0);
 
-  // Outer white edge lines
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  ctx.fillRect(14, 0, 10, 512);
-  ctx.fillRect(488, 0, 10, 512);
-
-  // Center dashed line
-  ctx.fillStyle = 'rgba(250, 204, 21, 0.8)';
-  for (let y = 0; y < 512; y += 96) {
-    ctx.fillRect(250, y, 12, 52);
+  // Road markings on Diffuse
+  dCtx.fillStyle = 'rgba(255,255,255,0.8)';
+  dCtx.fillRect(8, 0, 6, size);
+  dCtx.fillRect(size - 14, 0, 6, size);
+  dCtx.fillStyle = 'rgba(250, 204, 21, 0.85)';
+  for (let y = 0; y < size; y += 64) {
+    dCtx.fillRect(size / 2 - 3, y, 6, 34);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
+  // Normal Map from heightField (Sobel)
+  const normCanvas = document.createElement('canvas');
+  normCanvas.width = size;
+  normCanvas.height = size;
+  const nCtx = normCanvas.getContext('2d');
+  const nImg = nCtx.createImageData(size, size);
+  const strength = 2.4;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const ym = (y - 1 + size) % size;
+      const yp = (y + 1) % size;
+      const dx = (heightField[y * size + xp] - heightField[y * size + xm]) * strength;
+      const dy = (heightField[yp * size + x] - heightField[ym * size + x]) * strength;
+      const nz = 1.0;
+      const len = Math.hypot(dx, dy, nz);
+      const p = (y * size + x) * 4;
+      nImg.data[p] = Math.floor(((-dx / len) * 0.5 + 0.5) * 255);
+      nImg.data[p + 1] = Math.floor(((-dy / len) * 0.5 + 0.5) * 255);
+      nImg.data[p + 2] = Math.floor(((nz / len) * 0.5 + 0.5) * 255);
+      nImg.data[p + 3] = 255;
+    }
+  }
+  nCtx.putImageData(nImg, 0, 0);
+
+  const setupTex = (canvas, repY = 65) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, repY);
+    tex.anisotropy = 8;
+    return tex;
+  };
+
+  return {
+    map: setupTex(diffCanvas),
+    normalMap: setupTex(normCanvas),
+    roughnessMap: setupTex(roughCanvas),
+    aoMap: setupTex(aoCanvas)
+  };
+}
+
+function createCausticsTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 26; i++) {
+    const cx = hash2D(i, 1) * 256;
+    const cy = hash2D(i, 2) * 256;
+    const r = 18 + hash2D(i, 3) * 34;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 60);
-  tex.anisotropy = 8;
+  tex.repeat.set(18, 18);
   return tex;
 }
 
@@ -308,6 +420,7 @@ function buildRibbonMesh(points, halfWidth, yOffset, material, doubleSide = fals
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('uv2', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
@@ -320,30 +433,78 @@ function buildRibbonMesh(points, halfWidth, yOffset, material, doubleSide = fals
 function buildThemedTrack(scene, trackId, powerupTypes) {
   const cfg = TRACK_CONFIGS[trackId] || TRACK_CONFIGS.playroom;
   scene.background = new THREE.Color(cfg.sky);
-  scene.fog = new THREE.Fog(cfg.sky, 600, 1800);
+  // Volumetric-feel Exponential Fog
+  scene.fog = new THREE.FogExp2(cfg.sky, 0.00085);
 
   const TRACK_SCALE = 2.6;
   const controlPoints = cfg.points.map(([x, y, z]) => new THREE.Vector3(x * TRACK_SCALE, y * 1.4, z * TRACK_SCALE));
   const curve = new THREE.CatmullRomCurve3(controlPoints, true);
   const points = curve.getSpacedPoints(800);
 
-  // Textured Floor
+  // Planar-reflective glossy floor with procedural texture
+  const floorTex = createFloorTexture(cfg);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(3600, 3600),
-    new THREE.MeshStandardMaterial({ map: createFloorTexture(cfg), roughness: 0.85 })
+    new THREE.MeshPhysicalMaterial({
+      map: floorTex,
+      roughness: 0.22,
+      metalness: 0.15,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.12,
+      reflectivity: 0.95,
+      envMapIntensity: 1.5
+    })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.35;
   ground.receiveShadow = true;
   scene.add(ground);
 
+  // Animated Water Caustics layer over floor
+  const causticsTex = createCausticsTexture();
+  const causticsPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(3600, 3600),
+    new THREE.MeshBasicMaterial({
+      map: causticsTex,
+      transparent: true,
+      opacity: cfg.propType === 'bathroom' || cfg.propType === 'kitchen' || cfg.propType === 'garden' ? 0.28 : 0.12,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  causticsPlane.rotation.x = -Math.PI / 2;
+  causticsPlane.position.y = -0.30;
+  scene.add(causticsPlane);
+
+  // Volumetric God-Ray Light Shafts
+  const rayMat = new THREE.MeshBasicMaterial({
+    color: cfg.sky,
+    transparent: true,
+    opacity: 0.06,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  [[-220, -220], [260, -140], [-180, 260], [240, 280]].forEach(([rx, rz]) => {
+    const shaft = new THREE.Mesh(new THREE.ConeGeometry(130, 380, 16, 1, true), rayMat);
+    shaft.position.set(rx, 175, rz);
+    shaft.rotation.z = 0.18;
+    scene.add(shaft);
+  });
+
   const roadWidth = 48;
   const halfRoad = roadWidth / 2;
 
-  // Smooth continuous 3D Asphalt Road
+  // Smooth continuous 3D Asphalt Road with Procedural Noise + Normal + Roughness + AO
+  const pbr = createRoadPBRMaps(cfg.road);
   const roadMat = new THREE.MeshStandardMaterial({
-    map: createAsphaltTexture(cfg.road),
-    roughness: 0.55,
+    map: pbr.map,
+    normalMap: pbr.normalMap,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughnessMap: pbr.roughnessMap,
+    roughness: 0.85,
+    aoMap: pbr.aoMap,
+    aoMapIntensity: 0.8,
     metalness: 0.15
   });
   scene.add(buildRibbonMesh(points, halfRoad, 0.05, roadMat, true));
@@ -527,5 +688,5 @@ function createPickupMesh(type) {
     pickups.push({ mesh, type, active: true, index: pickups.length, respawnAt: 0 });
   }
 
-  return { points, pickups, trackName: cfg.name };
+  return { points, pickups, causticsTex, trackName: cfg.name };
 }
