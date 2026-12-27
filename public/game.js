@@ -462,7 +462,7 @@ function createCarMesh(colorHex, carId) {
   const wheels = [];
   const taillights = [];
 
-  } else if (carId === 'dzvan') {
+  if (carId === 'dzvan') {
     // DZ POWER — NEWS LIVE SATELLITE VAN
     const creamMat = new THREE.MeshStandardMaterial({ color: 0xf5f2e9, roughness: 0.35 });
     const greyBumperMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.6 });
