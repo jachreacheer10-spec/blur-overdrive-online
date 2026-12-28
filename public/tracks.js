@@ -382,7 +382,165 @@ function createFloorTexture(cfg) {
   return tex;
 }
 
-function buildRibbonMesh(points, halfWidth, yOffset, material, doubleSide = false) {
+function createSkyDomeTexture(cfg) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const isNight = cfg.propType === 'arcade' || cfg.propType === 'bedroom' || cfg.propType === 'attic' || cfg.propType === 'garage';
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  if (isNight) {
+    grad.addColorStop(0, '#020617');
+    grad.addColorStop(0.55, '#0f172a');
+    grad.addColorStop(1, '#' + cfg.sky.toString(16).padStart(6, '0'));
+  } else {
+    grad.addColorStop(0, '#38bdf8');
+    grad.addColorStop(0.55, '#bae6fd');
+    grad.addColorStop(1, '#' + cfg.sky.toString(16).padStart(6, '0'));
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  if (isNight) {
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    for (let i = 0; i < 140; i++) {
+      ctx.fillRect(hash2D(i, 1) * 512, hash2D(i, 2) * 160, 1.5, 1.5);
+    }
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,0.38)';
+    for (let i = 0; i < 24; i++) {
+      const cx = hash2D(i, 3) * 512;
+      const cy = 35 + hash2D(i, 4) * 95;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 34 + hash2D(i, 5) * 35, 12 + hash2D(i, 6) * 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function createBoostPadTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#042f2e';
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.strokeStyle = '#00f0ff';
+  ctx.lineWidth = 14;
+  [70, 145, 220].forEach((y) => {
+    ctx.beginPath();
+    ctx.moveTo(20, y);
+    ctx.lineTo(64, y - 42);
+    ctx.lineTo(108, y);
+    ctx.stroke();
+  });
+  return new THREE.CanvasTexture(c);
+}
+
+function buildDetailedProp(cfg, idx) {
+  const col = cfg.propColors[idx % cfg.propColors.length];
+  const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.42, metalness: 0.15 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.3 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+  const g = new THREE.Group();
+
+  if (cfg.propType === 'toys') {
+    if (idx % 3 === 0) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(30, 22, 30), mat);
+      block.position.y = 11;
+      block.castShadow = true;
+      g.add(block);
+      [[-7, -7], [7, -7], [-7, 7], [7, 7]].forEach(([sx, sz]) => {
+        const stud = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 4, 14), mat);
+        stud.position.set(sx, 24, sz);
+        g.add(stud);
+      });
+    } else if (idx % 3 === 1) {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(16, 20, 16), mat);
+      ball.position.y = 16;
+      ball.castShadow = true;
+      g.add(ball);
+    } else {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(18, 38, 4), mat);
+      cone.position.y = 19;
+      cone.castShadow = true;
+      g.add(cone);
+    }
+  } else if (cfg.propType === 'kitchen') {
+    if (idx % 2 === 0) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(14, 12, 32, 20), mat);
+      cup.position.y = 16;
+      cup.castShadow = true;
+      g.add(cup);
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(8, 2.2, 8, 16, Math.PI), mat);
+      handle.rotation.z = -Math.PI / 2;
+      handle.position.set(13, 16, 0);
+      g.add(handle);
+    } else {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(44, 4, 32), woodMat);
+      top.position.y = 32;
+      top.castShadow = true;
+      g.add(top);
+      [[-18, -12], [18, -12], [-18, 12], [18, 12]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(3.5, 32, 3.5), woodMat);
+        leg.position.set(lx, 16, lz);
+        g.add(leg);
+      });
+    }
+  } else if (cfg.propType === 'garden') {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(4, 5.5, 22, 10), woodMat);
+    trunk.position.y = 11;
+    trunk.castShadow = true;
+    g.add(trunk);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75 });
+    [26, 38, 49].forEach((ly, i) => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(22 - i * 5, 22, 10), leafMat);
+      cone.position.y = ly;
+      cone.castShadow = true;
+      g.add(cone);
+    });
+  } else if (cfg.propType === 'arcade') {
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(22, 54, 24), darkMat);
+    cab.position.y = 27;
+    cab.castShadow = true;
+    g.add(cab);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), new THREE.MeshBasicMaterial({ color: col }));
+    scr.position.set(0, 36, 12.2);
+    g.add(scr);
+    const marquee = new THREE.Mesh(new THREE.BoxGeometry(20, 6, 3), new THREE.MeshBasicMaterial({ color: 0xff0055 }));
+    marquee.position.set(0, 50, 12);
+    g.add(marquee);
+  } else if (cfg.propType === 'study') {
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 46, 6), mat);
+    shaft.position.y = 23;
+    shaft.castShadow = true;
+    g.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(6, 14, 6), new THREE.MeshStandardMaterial({ color: 0xfde68a }));
+    tip.position.y = 53;
+    g.add(tip);
+  } else if (cfg.propType === 'garage') {
+    for (let t = 0; t < 3; t++) {
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(11, 4.5, 10, 20), darkMat);
+      tire.rotation.x = Math.PI / 2;
+      tire.position.y = 4.5 + t * 9;
+      tire.castShadow = true;
+      g.add(tire);
+    }
+  } else {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(36, 18, 24), mat);
+    base.position.y = 9;
+    base.castShadow = true;
+    g.add(base);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(36, 22, 6), mat);
+    back.position.set(0, 19, -9);
+    g.add(back);
+  }
+  return g;
+}
+
+function buildRibbonMesh(points, halfWidth, yOffset, material, doubleSide = false, bankAngles = null) {
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -394,12 +552,14 @@ function buildRibbonMesh(points, halfWidth, yOffset, material, doubleSide = fals
     const prev = points[(i - 1 + count) % count];
     const tangent = next.clone().sub(prev).normalize();
     const right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+    const bank = bankAngles ? bankAngles[i] : 0;
+    const bankY = Math.sin(bank) * halfWidth;
 
     const leftPt = p.clone().addScaledVector(right, -halfWidth);
     const rightPt = p.clone().addScaledVector(right, halfWidth);
 
-    positions.push(leftPt.x, leftPt.y + yOffset, leftPt.z);
-    positions.push(rightPt.x, rightPt.y + yOffset, rightPt.z);
+    positions.push(leftPt.x, leftPt.y + yOffset - bankY, leftPt.z);
+    positions.push(rightPt.x, rightPt.y + yOffset + bankY, rightPt.z);
 
     const v = i / count;
     uvs.push(0, v, 1, v);
@@ -430,16 +590,86 @@ function buildRibbonMesh(points, halfWidth, yOffset, material, doubleSide = fals
   return mesh;
 }
 
+function createPickupMesh(type) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: type.color });
+  const wireMat = new THREE.MeshBasicMaterial({ color: type.color, wireframe: true });
+
+  if (type.id === 'shunt') {
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.4, 8), mat);
+    body.rotation.x = Math.PI / 2;
+    g.add(body);
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.1, 8, 20), wireMat));
+  } else if (type.id === 'bolt') {
+    const top = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 4), mat);
+    top.position.set(0.25, 0.5, 0);
+    top.rotation.z = -0.35;
+    g.add(top);
+    const bot = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 4), mat);
+    bot.position.set(-0.25, -0.5, 0);
+    bot.rotation.z = Math.PI - 0.35;
+    g.add(bot);
+  } else if (type.id === 'nitro') {
+    [-0.45, 0.45].forEach((zOff) => {
+      const chev = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.2, 3), mat);
+      chev.rotation.x = Math.PI / 2;
+      chev.position.z = zOff;
+      g.add(chev);
+    });
+  } else if (type.id === 'shield') {
+    g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.45, 0), wireMat));
+    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), mat));
+  } else if (type.id === 'mine') {
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 12), mat));
+    [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach(([dx, dy, dz]) => {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.7, 6), mat);
+      spike.position.set(dx * 1.15, dy * 1.15, dz * 1.15);
+      spike.lookAt(dx * 3, dy * 3, dz * 3);
+      spike.rotateX(Math.PI / 2);
+      g.add(spike);
+    });
+  } else {
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.65), mat));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 0.65), mat));
+  }
+  return g;
+}
+
 function buildThemedTrack(scene, trackId, powerupTypes) {
   const cfg = TRACK_CONFIGS[trackId] || TRACK_CONFIGS.playroom;
   scene.background = new THREE.Color(cfg.sky);
-  // Volumetric-feel Exponential Fog
-  scene.fog = new THREE.FogExp2(cfg.sky, 0.00085);
+  scene.fog = new THREE.FogExp2(cfg.sky, 0.00072);
+
+  // 360° Skybox Dome
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(1850, 32, 20),
+    new THREE.MeshBasicMaterial({ map: createSkyDomeTexture(cfg), side: THREE.BackSide, fog: false })
+  );
+  scene.add(skyDome);
 
   const TRACK_SCALE = 2.6;
   const controlPoints = cfg.points.map(([x, y, z]) => new THREE.Vector3(x * TRACK_SCALE, y * 1.4, z * TRACK_SCALE));
   const curve = new THREE.CatmullRomCurve3(controlPoints, true);
   const points = curve.getSpacedPoints(800);
+
+  // Compute smooth Banked Curve angles from track curvature
+  const bankAngles = new Float32Array(points.length);
+  for (let i = 0; i < points.length; i++) {
+    const pPrev = points[(i - 4 + points.length) % points.length];
+    const pCur = points[i];
+    const pNext = points[(i + 4) % points.length];
+    const v1 = pCur.clone().sub(pPrev).setY(0).normalize();
+    const v2 = pNext.clone().sub(pCur).setY(0).normalize();
+    const crossY = v1.x * v2.z - v1.z * v2.x;
+    bankAngles[i] = Math.max(-0.18, Math.min(0.18, crossY * 1.4));
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < points.length; i++) {
+      const prev = bankAngles[(i - 1 + points.length) % points.length];
+      const next = bankAngles[(i + 1) % points.length];
+      bankAngles[i] = (prev + bankAngles[i] * 2 + next) * 0.25;
+    }
+  }
 
   // Planar-reflective glossy floor with procedural texture
   const floorTex = createFloorTexture(cfg);
@@ -507,9 +737,9 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     aoMapIntensity: 0.8,
     metalness: 0.15
   });
-  scene.add(buildRibbonMesh(points, halfRoad, 0.05, roadMat, true));
+  scene.add(buildRibbonMesh(points, halfRoad, 0.05, roadMat, true, bankAngles));
 
-  // Continuous Striped Racing Curbs (Left & Right)
+  // Continuous Striped Racing Curbs (Left & Right) matching banked edges
   const curbTex = createCurbTexture(cfg.curbA, cfg.curbB);
   const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.5 });
   const leftCurbPts = [];
@@ -519,11 +749,16 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     const next = points[(i + 1) % points.length];
     const fwd = next.clone().sub(p).normalize();
     const right = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize();
-    leftCurbPts.push(p.clone().addScaledVector(right, -(halfRoad + 1.4)));
-    rightCurbPts.push(p.clone().addScaledVector(right, halfRoad + 1.4));
+    const bankY = Math.sin(bankAngles[i]) * (halfRoad + 1.4);
+    const lp = p.clone().addScaledVector(right, -(halfRoad + 1.4));
+    lp.y -= bankY;
+    const rp = p.clone().addScaledVector(right, halfRoad + 1.4);
+    rp.y += bankY;
+    leftCurbPts.push(lp);
+    rightCurbPts.push(rp);
   }
-  scene.add(buildRibbonMesh(leftCurbPts, 1.4, 0.08, curbMat, true));
-  scene.add(buildRibbonMesh(rightCurbPts, 1.4, 0.08, curbMat, true));
+  scene.add(buildRibbonMesh(leftCurbPts, 1.4, 0.08, curbMat, true, bankAngles));
+  scene.add(buildRibbonMesh(rightCurbPts, 1.4, 0.08, curbMat, true, bankAngles));
 
   // Guardrail posts & elevated track supports
   for (let i = 0; i < points.length - 1; i += 6) {
@@ -585,7 +820,7 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
   arch.castShadow = true;
   scene.add(arch);
 
-  // Room-themed giant props with shadows
+  // Detailed multi-part room props with shadows
   const propSpots = [
     [150, -100], [-180, -80], [120, 160], [-150, 140],
     [680, -240], [-680, 240], [620, 360], [-620, -320],
@@ -593,84 +828,49 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     [400, -450], [-420, 440], [720, 40], [-720, -40]
   ];
   propSpots.forEach(([px, pz], idx) => {
-    const col = cfg.propColors[idx % cfg.propColors.length];
-    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, metalness: 0.2 });
-    let mesh;
-    if (cfg.propType === 'kitchen' || cfg.propType === 'garage') {
-      mesh = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 48, 18), mat);
-      mesh.position.set(px, 24, pz);
-    } else if (cfg.propType === 'garden') {
-      mesh = new THREE.Mesh(new THREE.ConeGeometry(22, 54, 8), mat);
-      mesh.position.set(px, 27, pz);
-    } else if (cfg.propType === 'arcade') {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(26, 62, 26), new THREE.MeshBasicMaterial({ color: col, wireframe: true }));
-      mesh.position.set(px, 31, pz);
-    } else {
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(32, 28 + (idx % 3) * 12, 32), mat);
-      mesh.position.set(px, 14 + (idx % 3) * 6, pz);
-      mesh.rotation.y = idx * 0.4;
-    }
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
+    const propGroup = buildDetailedProp(cfg, idx);
+    propGroup.position.set(px, -0.35, pz);
+    propGroup.rotation.y = idx * 0.6;
+    scene.add(propGroup);
   });
 
-function createPickupMesh(type) {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshBasicMaterial({ color: type.color });
-  const wireMat = new THREE.MeshBasicMaterial({ color: type.color, wireframe: true });
+  // Glowing Neon Tunnels along track (2 sections)
+  [Math.floor(points.length * 0.28), Math.floor(points.length * 0.68)].forEach((startT) => {
+    for (let k = 0; k < 24; k += 4) {
+      const idx = (startT + k) % points.length;
+      const p = points[idx];
+      const np = points[(idx + 1) % points.length];
+      const angle = Math.atan2(np.x - p.x, np.z - p.z);
+      const archRing = new THREE.Mesh(
+        new THREE.TorusGeometry(halfRoad + 3.5, 0.9, 8, 20, Math.PI),
+        new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          emissive: k % 8 === 0 ? cfg.railA : cfg.railB,
+          emissiveIntensity: 0.75,
+          roughness: 0.3
+        })
+      );
+      archRing.position.set(p.x, p.y, p.z);
+      archRing.rotation.y = angle + Math.PI / 2;
+      scene.add(archRing);
+    }
+  });
 
-  if (type.id === 'shunt') {
-    // 3D Rocket / Homing Bomb
-    const body = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.4, 8), mat);
-    body.rotation.x = Math.PI / 2;
-    g.add(body);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.1, 8, 20), wireMat);
-    g.add(ring);
-  } else if (type.id === 'bolt') {
-    // 3D Lightning / Energy Bolt
-    const top = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 4), mat);
-    top.position.set(0.25, 0.5, 0);
-    top.rotation.z = -0.35;
-    g.add(top);
-    const bot = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 4), mat);
-    bot.position.set(-0.25, -0.5, 0);
-    bot.rotation.z = Math.PI - 0.35;
-    g.add(bot);
-  } else if (type.id === 'nitro') {
-    // 3D Double Speed Chevron / Turbo
-    [-0.45, 0.45].forEach((zOff) => {
-      const chev = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.2, 3), mat);
-      chev.rotation.x = Math.PI / 2;
-      chev.position.z = zOff;
-      g.add(chev);
-    });
-  } else if (type.id === 'shield') {
-    // 3D Hexagonal Shield Dome
-    const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.45, 0), wireMat);
-    g.add(dome);
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), mat);
-    g.add(core);
-  } else if (type.id === 'mine') {
-    // 3D Spiked Mine
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 12), mat);
-    g.add(sphere);
-    [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach(([dx, dy, dz]) => {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.7, 6), mat);
-      spike.position.set(dx * 1.15, dy * 1.15, dz * 1.15);
-      spike.lookAt(dx * 3, dy * 3, dz * 3);
-      spike.rotateX(Math.PI / 2);
-      g.add(spike);
-    });
-  } else {
-    // REPAIR: 3D Medical Cross (+)
-    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.65), mat);
-    const hBar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 0.65), mat);
-    g.add(vBar, hBar);
-  }
-
-  return g;
-}
+  // Glowing Boost Pads on track
+  const boostPads = [];
+  const boostTex = createBoostPadTexture();
+  const boostMat = new THREE.MeshBasicMaterial({ map: boostTex, transparent: true, opacity: 0.95 });
+  [90, 240, 410, 580, 710].forEach((bIdx) => {
+    const p = points[bIdx % points.length];
+    const np = points[(bIdx + 1) % points.length];
+    const angle = Math.atan2(np.x - p.x, np.z - p.z);
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(10, 18), boostMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.rotation.z = -angle;
+    pad.position.set(p.x, p.y + 0.16, p.z);
+    scene.add(pad);
+    boostPads.push({ pos: p.clone(), radius: 9.5 });
+  });
 
   // Pickups at exact 3D track elevation
   const pickups = [];
@@ -688,5 +888,5 @@ function createPickupMesh(type) {
     pickups.push({ mesh, type, active: true, index: pickups.length, respawnAt: 0 });
   }
 
-  return { points, pickups, causticsTex, trackName: cfg.name };
+  return { points, bankAngles, boostPads, pickups, causticsTex, trackName: cfg.name };
 }

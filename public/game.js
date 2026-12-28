@@ -274,10 +274,92 @@ socket.on('backToLobby', (room) => {
 // ========================
 let scene, camera, renderer, composer = null, animFrameId;
 let trackPoints = [];
+let trackBankAngles = null;
+let trackBoostPads = [];
 let trackCausticsTex = null;
+let skidMarks = [];
 let myCar = null;
 let remoteCars = new Map();
 let pickups = [];
+
+// Procedural Web Audio Engine & Racing SFX (Zero external files)
+const SoundEngine = (() => {
+  let ctx = null;
+  let engineOsc = null;
+  let engineGain = null;
+  let muted = false;
+
+  function unlock() {
+    if (muted) return;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!engineOsc && ctx) {
+      engineOsc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      engineGain = ctx.createGain();
+      engineOsc.type = 'sawtooth';
+      engineOsc.frequency.value = 55;
+      filter.type = 'lowpass';
+      filter.frequency.value = 280;
+      engineGain.gain.value = 0;
+      engineOsc.connect(filter);
+      filter.connect(engineGain);
+      engineGain.connect(ctx.destination);
+      engineOsc.start();
+    }
+  }
+
+  function updateEngine(speedRatio, active) {
+    if (!ctx || !engineOsc || !engineGain) return;
+    const now = ctx.currentTime;
+    if (!active || muted) {
+      engineGain.gain.setTargetAtTime(0, now, 0.08);
+      return;
+    }
+    const freq = 52 + Math.min(1.6, Math.abs(speedRatio)) * 135;
+    const vol = 0.035 + Math.min(1, Math.abs(speedRatio)) * 0.045;
+    engineOsc.frequency.setTargetAtTime(freq, now, 0.05);
+    engineGain.gain.setTargetAtTime(vol, now, 0.05);
+  }
+
+  function playTone(freqStart, freqEnd, dur, type = 'triangle', vol = 0.14) {
+    if (muted || !ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur);
+  }
+
+  return {
+    unlock,
+    updateEngine,
+    stopEngine: () => updateEngine(0, false),
+    playBoost: () => playTone(160, 520, 0.35, 'sawtooth', 0.12),
+    playFire: () => playTone(680, 140, 0.22, 'square', 0.12),
+    playRepair: () => playTone(420, 880, 0.28, 'sine', 0.14),
+    playCrash: () => playTone(120, 35, 0.22, 'sawtooth', 0.18),
+    toggleMute: () => {
+      muted = !muted;
+      if (muted) updateEngine(0, false);
+      return muted;
+    }
+  };
+})();
+
+window.addEventListener('keydown', () => SoundEngine.unlock(), { once: true });
+window.addEventListener('pointerdown', () => SoundEngine.unlock(), { once: true });
 let projectiles = [];
 let mines = [];
 let particles = [];
@@ -1146,7 +1228,10 @@ function init3DScene(room, grid) {
 
   const built = buildThemedTrack(scene, room.track, POWERUP_TYPES);
   trackPoints = built.points;
+  trackBankAngles = built.bankAngles || null;
+  trackBoostPads = built.boostPads || [];
   pickups = built.pickups;
+  skidMarks = [];
   trackCausticsTex = built.causticsTex || null;
   document.getElementById('hud-stage').textContent = built.trackName;
 
@@ -1197,6 +1282,16 @@ function init3DScene(room, grid) {
 
     if (p.id === myId) {
       const stats = CAR_CATALOG.find((c) => c.id === p.carId) || CAR_CATALOG[0];
+
+      // Real SpotLight Headlights illuminating the road ahead!
+      const headLight = new THREE.SpotLight(0xfffbeb, 2.2, 85, Math.PI / 4.5, 0.5, 1.3);
+      headLight.position.set(0, 1.15, 2.2);
+      const lightTarget = new THREE.Object3D();
+      lightTarget.position.set(0, 0.2, 26);
+      group.add(lightTarget);
+      headLight.target = lightTarget;
+      group.add(headLight);
+
       myCar = {
         mesh: group,
         bodyGroup,
@@ -1207,6 +1302,7 @@ function init3DScene(room, grid) {
         wheels,
         stats,
         speed: 0,
+        lastBoostAt: 0,
         health: stats.maxHp,
         maxHp: stats.maxHp,
         shieldUntil: 0,
@@ -1281,13 +1377,16 @@ function fireActivePowerup() {
   const now = performance.now();
   if (p.id === 'nitro') {
     myCar.nitroUntil = now + 3000;
+    SoundEngine.playBoost();
   } else if (p.id === 'shield') {
     myCar.shieldUntil = now + 6500;
   } else if (p.id === 'repair') {
     myCar.health = Math.min(myCar.maxHp, myCar.health + Math.round(myCar.maxHp * 0.45));
     myCar.repairUntil = now + 1200;
     triggerScreenVFX('vfx-repair', 650);
+    SoundEngine.playRepair();
   } else if (p.id === 'bolt' || p.id === 'shunt') {
+    SoundEngine.playFire();
     const dir = new THREE.Vector3(Math.sin(myCar.mesh.rotation.y), 0, Math.cos(myCar.mesh.rotation.y));
     let targetId = null;
     if (p.id === 'shunt') {
@@ -1359,6 +1458,23 @@ function spawnMine(ownerId, pos) {
   mesh.position.set(pos.x, pos.y + 0.3, pos.z);
   scene.add(mesh);
   mines.push({ ownerId, mesh, life: 650 });
+}
+
+const SKID_GEO = new THREE.PlaneGeometry(0.42, 1.3);
+const SKID_MAT = new THREE.MeshBasicMaterial({ color: 0x090d16, transparent: true, opacity: 0.42, depthWrite: false });
+
+function spawnSkidMark(pos, yaw) {
+  const m = new THREE.Mesh(SKID_GEO, SKID_MAT);
+  m.position.set(pos.x, pos.y + 0.09, pos.z);
+  m.rotation.order = 'YXZ';
+  m.rotation.y = yaw;
+  m.rotation.x = -Math.PI / 2;
+  scene.add(m);
+  skidMarks.push(m);
+  if (skidMarks.length > 180) {
+    const old = skidMarks.shift();
+    scene.remove(old);
+  }
 }
 
 function addKillFeed(text) {
@@ -1474,12 +1590,29 @@ function gameLoop() {
         tl.scale.setScalar(isBraking ? 1.35 : 1.0);
       });
 
-      // Realistic billowing tire smoke when drifting or accelerating hard
-      if ((steerInput !== 0 && Math.abs(myCar.speed) > 0.72 && Math.random() < 0.5) || (isAccel && Math.abs(myCar.speed) < 0.45 && Math.random() < 0.35)) {
+      // Realistic billowing tire smoke + Skid Marks on asphalt when drifting or braking hard!
+      const isDrifting = steerInput !== 0 && Math.abs(myCar.speed) > 0.72;
+      const isHardBraking = isBraking && Math.abs(myCar.speed) > 0.55;
+      if ((isDrifting || isHardBraking) && Math.random() < 0.7) {
+        const sinY = Math.sin(myCar.mesh.rotation.y);
+        const cosY = Math.cos(myCar.mesh.rotation.y);
+        const rightX = cosY;
+        const rightZ = -sinY;
+        [-0.95, 0.95].forEach((sideOffset) => {
+          const tirePos = new THREE.Vector3(
+            myCar.mesh.position.x - sinY * 1.65 + rightX * sideOffset,
+            myCar.mesh.position.y,
+            myCar.mesh.position.z - cosY * 1.65 + rightZ * sideOffset
+          );
+          spawnSkidMark(tirePos, myCar.mesh.rotation.y);
+        });
+        const rearCenter = myCar.mesh.position.clone().add(new THREE.Vector3(-sinY * 2.1, 0.25, -cosY * 2.1));
+        spawnSmoke(rearCenter, 1, 1.05, 0xe2e8f0, 0.06);
+      } else if (isAccel && Math.abs(myCar.speed) < 0.45 && Math.random() < 0.35) {
         const rearCenter = myCar.mesh.position.clone().add(
           new THREE.Vector3(-Math.sin(myCar.mesh.rotation.y) * 2.1, 0.25, -Math.cos(myCar.mesh.rotation.y) * 2.1)
         );
-        spawnSmoke(rearCenter, 1, 1.05, 0xe2e8f0, 0.06);
+        spawnSmoke(rearCenter, 1, 0.9, 0xe2e8f0, 0.05);
       }
       // Subtle exhaust smoke at idle/cruise
       if (Math.random() < 0.18 && !isNitro) {
@@ -1488,6 +1621,10 @@ function gameLoop() {
         );
         spawnSmoke(exPos, 1, 0.55, 0x94a3b8, 0.03);
       }
+
+      SoundEngine.updateEngine(myCar.speed / myCar.stats.maxSpeed, true);
+    } else {
+      SoundEngine.updateEngine(0, false);
     }
 
     // Track progress & 3D elevation + wall clamping
@@ -1507,9 +1644,23 @@ function gameLoop() {
     const nextPt = trackPoints[(bestIdx + 2) % trackPoints.length];
     myCar.mesh.position.y += (curPt.y - myCar.mesh.position.y) * 0.35;
 
-    // Subtle pitch on ramps/slopes
+    // Subtle pitch on ramps/slopes + Banked Curve roll
     const slope = Math.atan2(nextPt.y - curPt.y, Math.hypot(nextPt.x - curPt.x, nextPt.z - curPt.z) || 1);
     myCar.mesh.rotation.x += (-slope - myCar.mesh.rotation.x) * 0.2;
+    const bankAngle = trackBankAngles ? trackBankAngles[bestIdx] : 0;
+    myCar.mesh.rotation.z += (bankAngle - myCar.mesh.rotation.z) * 0.15;
+
+    // Boost Pads check
+    if (now - myCar.lastBoostAt > 1200) {
+      for (let b = 0; b < trackBoostPads.length; b++) {
+        if (myCar.mesh.position.distanceTo(trackBoostPads[b].pos) < trackBoostPads[b].radius) {
+          myCar.nitroUntil = Math.max(myCar.nitroUntil, now + 1800);
+          myCar.lastBoostAt = now;
+          SoundEngine.playBoost();
+          break;
+        }
+      }
+    }
 
     if (myCar.closestIdx > trackPoints.length * 0.8 && bestIdx < trackPoints.length * 0.2) {
       myCar.lap++;
@@ -1555,6 +1706,7 @@ function gameLoop() {
           // Hard slam into barrier
           myCar.speed *= -0.32;
           cameraShake = Math.max(cameraShake, 0.85);
+          SoundEngine.playCrash();
           triggerScreenVFX('vfx-damage', 180);
           spawnParticles(myCar.mesh.position.clone().addScaledVector(outwardNormal, 1.1).add(new THREE.Vector3(0, 0.7, 0)), 0xffaa00, 14, 0.65);
         } else {
@@ -1778,6 +1930,7 @@ function gameLoop() {
 
 function stopGameLoop() {
   raceActive = false;
+  SoundEngine.stopEngine();
   if (animFrameId) cancelAnimationFrame(animFrameId);
   document.getElementById('vfx-nitro').classList.remove('active');
 }
