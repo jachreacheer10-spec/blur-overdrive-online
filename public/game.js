@@ -399,6 +399,63 @@ document.querySelectorAll('#powerup-slots .slot').forEach((slotEl) => {
   slotEl.addEventListener('click', onTap);
 });
 
+function createSmokeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.45, 'rgba(226,232,240,0.45)');
+  g.addColorStop(1, 'rgba(226,232,240,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+function createSparkTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,190,60,0.9)');
+  g.addColorStop(1, 'rgba(255,80,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+const SMOKE_TEX = createSmokeTexture();
+const SPARK_TEX = createSparkTexture();
+
+function createCarPanelNormalMap() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgb(128,128,255)';
+  ctx.fillRect(0, 0, 256, 256);
+  // Subtle micro metallic flake + automotive panel seam lines
+  for (let i = 0; i < 2500; i++) {
+    const nx = 122 + Math.floor(Math.random() * 12);
+    const ny = 122 + Math.floor(Math.random() * 12);
+    ctx.fillStyle = `rgb(${nx},${ny},255)`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 1, 1);
+  }
+  ctx.strokeStyle = 'rgb(100,128,220)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, 240, 240);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
+const CAR_PANEL_NORMAL = createCarPanelNormalMap();
+
 function createDecalTexture(bgHex, drawFn) {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -541,22 +598,33 @@ function createCarMesh(colorHex, carId) {
   const paintMat = enhanceWithFresnelAndSSS(
     new THREE.MeshPhysicalMaterial({
       color: colorHex,
-      metalness: 0.48,
-      roughness: 0.22,
+      metalness: 0.72,
+      roughness: 0.16,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.08
+      clearcoatRoughness: 0.05,
+      normalMap: CAR_PANEL_NORMAL,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      envMapIntensity: 1.75
     }),
     colorHex,
     colorHex
   );
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.5 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.18 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.42 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.14 });
   const whiteMat = enhanceWithFresnelAndSSS(
-    new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.28, clearcoat: 0.8 }),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xf8fafc,
+      metalness: 0.35,
+      roughness: 0.2,
+      clearcoat: 0.9,
+      normalMap: CAR_PANEL_NORMAL,
+      normalScale: new THREE.Vector2(0.15, 0.15),
+      envMapIntensity: 1.5
+    }),
     0x38bdf8,
     0xfff1f2
   );
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, metalness: 0.15, roughness: 0.08, transparent: true, opacity: 0.52 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0b1220, metalness: 0.92, roughness: 0.05, clearcoat: 1.0, transparent: true, opacity: 0.72, envMapIntensity: 2.0 });
 
   const wheels = [];
   const taillights = [];
@@ -606,7 +674,7 @@ function createCarMesh(colorHex, carId) {
       ctx.strokeText('Gazelle', 26, 162);
       ctx.fillText('Gazelle', 26, 162);
     });
-    const busMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: busTex, roughness: 0.25, clearcoat: 0.9 }), 0xc084fc, 0xf472b6);
+    const busMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: busTex, metalness: 0.55, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.05, normalMap: CAR_PANEL_NORMAL, normalScale: new THREE.Vector2(0.2, 0.2), envMapIntensity: 1.7 }), 0xc084fc, 0xf472b6);
 
     const busShape = new THREE.Shape();
     busShape.moveTo(-2.7, 0.35);
@@ -651,8 +719,8 @@ function createCarMesh(colorHex, carId) {
         ctx.fill();
       });
     });
-    const spotMat = new THREE.MeshStandardMaterial({ map: giraffeTex, roughness: 0.38 });
-    const creamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35 });
+    const spotMat = new THREE.MeshPhysicalMaterial({ map: giraffeTex, metalness: 0.35, roughness: 0.22, clearcoat: 0.9, normalMap: CAR_PANEL_NORMAL, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.5 });
+    const creamMat = new THREE.MeshPhysicalMaterial({ color: 0xfef3c7, metalness: 0.35, roughness: 0.2, clearcoat: 0.9, normalMap: CAR_PANEL_NORMAL, normalScale: new THREE.Vector2(0.15, 0.15), envMapIntensity: 1.5 });
 
     const vanLower = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.25, 2.0, 20), spotMat);
     vanLower.scale.set(1.0, 1.0, 1.55);
@@ -692,7 +760,7 @@ function createCarMesh(colorHex, carId) {
     });
   } else if (carId === 'rhino') {
     // RHINOMOBILE — Olive-green rounded armored 4x4 with roof cage, silver grille & curved rhino horn on hood!
-    const oliveMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0x4d6b43, roughness: 0.42, metalness: 0.25, clearcoat: 0.5 }), 0x84cc16, 0x4d6b43);
+    const oliveMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0x4d6b43, roughness: 0.28, metalness: 0.45, clearcoat: 0.85, normalMap: CAR_PANEL_NORMAL, normalScale: new THREE.Vector2(0.22, 0.22), envMapIntensity: 1.6 }), 0x84cc16, 0x4d6b43);
     const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 });
 
     const domeBody = new THREE.Mesh(new THREE.SphereGeometry(1.55, 22, 16), oliveMat);
@@ -732,7 +800,7 @@ function createCarMesh(colorHex, carId) {
     });
   } else if (carId === 'limo') {
     // KOSLOV'S LIMO — Long sleek icy-white/blue stretched Cadillac limousine with glowing cyan underglow!
-    const iceMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, metalness: 0.55, roughness: 0.14, clearcoat: 1.0 }), 0x38bdf8, 0xe0f2fe);
+    const iceMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, metalness: 0.72, roughness: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.04, normalMap: CAR_PANEL_NORMAL, normalScale: new THREE.Vector2(0.15, 0.15), envMapIntensity: 1.8 }), 0x38bdf8, 0xe0f2fe);
     const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.95, roughness: 0.1 });
 
     const limoLower = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.68, 6.6), iceMat);
@@ -773,7 +841,7 @@ function createCarMesh(colorHex, carId) {
         ctx.fill();
       });
     });
-    const cheeseMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: cheeseTex, roughness: 0.3, clearcoat: 0.6 }), 0xfacc15, 0xfef08a);
+    const cheeseMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: cheeseTex, metalness: 0.42, roughness: 0.18, clearcoat: 0.95, normalMap: CAR_PANEL_NORMAL, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.6 }), 0xfacc15, 0xfef08a);
     const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
 
     const pod = new THREE.Mesh(new THREE.SphereGeometry(1.48, 24, 18), cheeseMat);
@@ -819,7 +887,7 @@ function createCarMesh(colorHex, carId) {
         ctx.fill();
       }
     });
-    const tigerMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: tigerTex, roughness: 0.22, clearcoat: 0.9 }), 0xf97316, 0xfb923c);
+    const tigerMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: tigerTex, metalness: 0.55, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.05, normalMap: CAR_PANEL_NORMAL, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.7 }), 0xf97316, 0xfb923c);
 
     const body = new THREE.Mesh(new THREE.SphereGeometry(1.38, 24, 18), tigerMat);
     body.scale.set(0.95, 0.62, 1.78);
@@ -842,7 +910,7 @@ function createCarMesh(colorHex, carId) {
     });
   } else if (carId === 'pinkpod') {
     // KITTY POD — Cute rounded pink micro-car with cat/mouse ears on top!
-    const pinkMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0xf472b6, roughness: 0.22, clearcoat: 0.9 }), 0xf9a8d4, 0xec4899);
+    const pinkMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0xf472b6, metalness: 0.58, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.05, normalMap: CAR_PANEL_NORMAL, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.7 }), 0xf9a8d4, 0xec4899);
 
     const pod = new THREE.Mesh(new THREE.SphereGeometry(1.28, 22, 16), pinkMat);
     pod.scale.set(0.95, 0.82, 1.35);
@@ -990,18 +1058,53 @@ function createCarMesh(colorHex, carId) {
   return { group, bodyGroup, shieldMesh, flameGroup, repairRing, taillights, wheels };
 }
 
-function spawnParticles(pos, colorHex, count = 18, speedScale = 0.6) {
+function spawnSmoke(pos, count = 2, scale = 1.2, tint = 0xdbeafe, speed = 0.08) {
   for (let i = 0; i < count; i++) {
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.45, 0.45, 0.45),
-      new THREE.MeshBasicMaterial({ color: colorHex })
-    );
-    mesh.position.copy(pos);
-    scene.add(mesh);
+    const mat = new THREE.SpriteMaterial({
+      map: SMOKE_TEX,
+      color: tint,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.15, (Math.random() - 0.5) * 0.5));
+    sprite.scale.set(scale, scale, 1);
+    scene.add(sprite);
     particles.push({
-      mesh,
-      vel: new THREE.Vector3((Math.random() - 0.5) * speedScale, Math.random() * speedScale, (Math.random() - 0.5) * speedScale),
-      life: 32
+      mesh: sprite,
+      vel: new THREE.Vector3((Math.random() - 0.5) * speed, 0.035 + Math.random() * 0.04, (Math.random() - 0.5) * speed),
+      isSmoke: true,
+      grow: 0.045,
+      life: 34
+    });
+  }
+}
+
+function spawnParticles(pos, colorHex, count = 16, speedScale = 0.55) {
+  for (let i = 0; i < count; i++) {
+    const mat = new THREE.SpriteMaterial({
+      map: SPARK_TEX,
+      color: colorHex,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(pos);
+    const sz = 0.32 + Math.random() * 0.28;
+    sprite.scale.set(sz, sz, 1);
+    scene.add(sprite);
+    particles.push({
+      mesh: sprite,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * speedScale,
+        0.15 + Math.random() * speedScale * 0.7,
+        (Math.random() - 0.5) * speedScale
+      ),
+      isSmoke: false,
+      life: 24 + Math.floor(Math.random() * 12)
     });
   }
 }
@@ -1371,12 +1474,19 @@ function gameLoop() {
         tl.scale.setScalar(isBraking ? 1.35 : 1.0);
       });
 
-      // Drift tire smoke when turning fast
-      if (steerInput !== 0 && Math.abs(myCar.speed) > 0.85 && Math.random() < 0.35) {
-        const rearPos = myCar.mesh.position.clone().add(
-          new THREE.Vector3(-Math.sin(myCar.mesh.rotation.y) * 2.0, 0.3, -Math.cos(myCar.mesh.rotation.y) * 2.0)
+      // Realistic billowing tire smoke when drifting or accelerating hard
+      if ((steerInput !== 0 && Math.abs(myCar.speed) > 0.72 && Math.random() < 0.5) || (isAccel && Math.abs(myCar.speed) < 0.45 && Math.random() < 0.35)) {
+        const rearCenter = myCar.mesh.position.clone().add(
+          new THREE.Vector3(-Math.sin(myCar.mesh.rotation.y) * 2.1, 0.25, -Math.cos(myCar.mesh.rotation.y) * 2.1)
         );
-        spawnParticles(rearPos, 0xcbd5e1, 1, 0.18);
+        spawnSmoke(rearCenter, 1, 1.05, 0xe2e8f0, 0.06);
+      }
+      // Subtle exhaust smoke at idle/cruise
+      if (Math.random() < 0.18 && !isNitro) {
+        const exPos = myCar.mesh.position.clone().add(
+          new THREE.Vector3(-Math.sin(myCar.mesh.rotation.y) * 2.35, 0.38, -Math.cos(myCar.mesh.rotation.y) * 2.35)
+        );
+        spawnSmoke(exPos, 1, 0.55, 0x94a3b8, 0.03);
       }
     }
 
@@ -1412,21 +1522,53 @@ function gameLoop() {
     myCar.closestIdx = bestIdx;
     myCar.progress = bestIdx / trackPoints.length;
 
-    // Strict track boundary clamping: car NEVER leaves the 48-wide track
-    const maxLateral = 21.5;
-    const distFromCenter = Math.sqrt(bestDist);
+    // Realistic Track Barrier Collision Physics (deflection, wall-scrape friction, camera shake & metallic sparks)
+    const maxLateral = 21.2;
+    const distFromCenter = Math.hypot(myCar.mesh.position.x - curPt.x, myCar.mesh.position.z - curPt.z);
     if (distFromCenter > maxLateral) {
-      const centerPt = trackPoints[bestIdx];
-      const toCar = myCar.mesh.position.clone().sub(centerPt);
-      toCar.y = 0;
+      const toCar = new THREE.Vector3(myCar.mesh.position.x - curPt.x, 0, myCar.mesh.position.z - curPt.z);
       if (toCar.lengthSq() > 0.0001) {
-        toCar.normalize().multiplyScalar(maxLateral);
-        myCar.mesh.position.x = centerPt.x + toCar.x;
-        myCar.mesh.position.z = centerPt.z + toCar.z;
-      }
-      myCar.speed *= 0.86;
-      if (Math.abs(myCar.speed) > 0.3 && Math.random() < 0.35) {
-        spawnParticles(myCar.mesh.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 0xfacc15, 3, 0.3);
+        const outwardNormal = toCar.clone().normalize();
+        const wallNormal = outwardNormal.clone().negate();
+
+        // Clamp cleanly inside guardrail
+        myCar.mesh.position.x = curPt.x + outwardNormal.x * maxLateral;
+        myCar.mesh.position.z = curPt.z + outwardNormal.z * maxLateral;
+
+        // Compute impact angle against the barrier
+        const carFwd = new THREE.Vector3(Math.sin(myCar.mesh.rotation.y), 0, Math.cos(myCar.mesh.rotation.y));
+        const impact = Math.max(0, carFwd.dot(outwardNormal)); // 0 = parallel scrape, 1 = head-on hit
+
+        // Deflect car heading smoothly along barrier tangent (realistic wall-slide / bounce)
+        const trackTangent = new THREE.Vector3(nextPt.x - curPt.x, 0, nextPt.z - curPt.z).normalize();
+        const tangentDir = carFwd.dot(trackTangent) >= 0 ? trackTangent : trackTangent.clone().negate();
+        const targetYaw = Math.atan2(tangentDir.x, tangentDir.z);
+        let yawDiff = targetYaw - myCar.mesh.rotation.y;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        myCar.mesh.rotation.y += yawDiff * (0.28 + impact * 0.35);
+
+        // Push inward slightly based on impact force
+        myCar.mesh.position.addScaledVector(wallNormal, 0.25 + impact * 0.6);
+
+        if (impact > 0.55 && Math.abs(myCar.speed) > 0.55) {
+          // Hard slam into barrier
+          myCar.speed *= -0.32;
+          cameraShake = Math.max(cameraShake, 0.85);
+          triggerScreenVFX('vfx-damage', 180);
+          spawnParticles(myCar.mesh.position.clone().addScaledVector(outwardNormal, 1.1).add(new THREE.Vector3(0, 0.7, 0)), 0xffaa00, 14, 0.65);
+        } else {
+          // Wall-scrape friction & continuous sparks
+          myCar.speed *= 0.94 - impact * 0.18;
+          if (Math.abs(myCar.speed) > 0.3) {
+            cameraShake = Math.max(cameraShake, 0.22);
+            if (Math.random() < 0.65) {
+              const contactPt = myCar.mesh.position.clone().addScaledVector(outwardNormal, 1.15);
+              contactPt.y = myCar.mesh.position.y + 0.6;
+              spawnParticles(contactPt, 0xffcc33, 3, 0.38);
+            }
+          }
+        }
       }
     }
 
@@ -1588,14 +1730,23 @@ function gameLoop() {
     }
   }
 
-  // Particles update
+  // Realistic Smoke & Spark Particles update
   for (let i = particles.length - 1; i >= 0; i--) {
     const pt = particles[i];
     pt.mesh.position.add(pt.vel);
-    pt.vel.y -= 0.025;
+    if (pt.isSmoke) {
+      pt.mesh.scale.x += pt.grow;
+      pt.mesh.scale.y += pt.grow;
+      pt.mesh.material.opacity *= 0.93;
+      pt.vel.multiplyScalar(0.96);
+    } else {
+      pt.vel.y -= 0.028;
+      pt.mesh.material.opacity *= 0.92;
+    }
     pt.life--;
     if (pt.life <= 0) {
       scene.remove(pt.mesh);
+      if (pt.mesh.material) pt.mesh.material.dispose();
       particles.splice(i, 1);
     }
   }
@@ -1742,6 +1893,16 @@ function initGaragePreview() {
   garageRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   garageRenderer.setSize(initW, initH, false);
   garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  garageRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  garageRenderer.toneMappingExposure = 1.15;
+
+  // Studio Environment Reflections for Realistic Clearcoat & Chrome in Garage
+  const pmrem = new THREE.PMREMGenerator(garageRenderer);
+  const envSc = new THREE.Scene();
+  envSc.background = new THREE.Color(0x1e293b);
+  envSc.add(new THREE.HemisphereLight(0xffffff, 0x0f172a, 2.2));
+  garageScene.environment = pmrem.fromScene(envSc, 0.04).texture;
+  pmrem.dispose();
 
   garageScene.add(new THREE.AmbientLight(0xffffff, 0.85));
   garageScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 0.9));
