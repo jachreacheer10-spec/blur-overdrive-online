@@ -1,12 +1,15 @@
 const socket = io();
 
-// 6 Realistic Vehicles (Speed, Grip, Armor)
+// 9 Selectable Vehicles (8 Zootopia Concept Vehicles + DZ POWER)
 const CAR_CATALOG = [
-  { id: 'apex', code: 'FERRARI GT', sub: 'سوبركار', speed: 88, grip: 86, armor: 80, maxSpeed: 1.22, accel: 0.031, turn: 0.044, maxHp: 100 },
-  { id: 'viper', code: 'CONCEPT GT', sub: 'سرعة قصوى', speed: 98, grip: 74, armor: 72, maxSpeed: 1.38, accel: 0.035, turn: 0.036, maxHp: 90 },
-  { id: 'touge', code: 'TOUGE COUPE', sub: 'ثبات عالي', speed: 82, grip: 98, armor: 76, maxSpeed: 1.15, accel: 0.033, turn: 0.056, maxHp: 95 },
-  { id: 'titan', code: 'TITAN TRUCK', sub: 'شاحنة ثقيلة', speed: 76, grip: 76, armor: 100, maxSpeed: 1.08, accel: 0.026, turn: 0.038, maxHp: 145 },
-  { id: 'phantom', code: 'APEX LM', sub: 'نموذج سباق', speed: 95, grip: 92, armor: 65, maxSpeed: 1.32, accel: 0.038, turn: 0.050, maxHp: 80 },
+  { id: 'gazelle', code: 'GAZELLE BUS', sub: 'حافلة النجوم', speed: 84, grip: 76, armor: 98, maxSpeed: 1.20, accel: 0.028, turn: 0.038, maxHp: 140 },
+  { id: 'giraffe', code: 'GIRAFFE VAN', sub: 'فان الزرافة', speed: 80, grip: 82, armor: 90, maxSpeed: 1.14, accel: 0.029, turn: 0.042, maxHp: 120 },
+  { id: 'rhino', code: 'RHINOMOBILE', sub: 'مدرعة 4x4', speed: 78, grip: 78, armor: 100, maxSpeed: 1.12, accel: 0.027, turn: 0.040, maxHp: 145 },
+  { id: 'limo', code: 'KOSLOV LIMO', sub: 'ليموزين فاخرة', speed: 92, grip: 74, armor: 88, maxSpeed: 1.30, accel: 0.032, turn: 0.036, maxHp: 115 },
+  { id: 'meerkat', code: 'MEERKAT CAR', sub: 'سيارة الميركات', speed: 86, grip: 92, armor: 76, maxSpeed: 1.20, accel: 0.034, turn: 0.052, maxHp: 95 },
+  { id: 'tiger', code: 'TIGER CAR', sub: 'كوبيه النمر', speed: 94, grip: 88, armor: 78, maxSpeed: 1.32, accel: 0.035, turn: 0.048, maxHp: 95 },
+  { id: 'redconv', code: 'RED CONVERTIBLE', sub: 'سيارة الثعلب', speed: 96, grip: 90, armor: 74, maxSpeed: 1.35, accel: 0.036, turn: 0.050, maxHp: 90 },
+  { id: 'pinkpod', code: 'KITTY POD', sub: 'السيارة الوردية', speed: 88, grip: 96, armor: 70, maxSpeed: 1.24, accel: 0.037, turn: 0.056, maxHp: 85 },
   { id: 'dzvan', code: 'DZ POWER', sub: 'شاحنة البث', speed: 82, grip: 80, armor: 95, maxSpeed: 1.15, accel: 0.029, turn: 0.042, maxHp: 130 }
 ];
 
@@ -94,8 +97,8 @@ const wreckBanner = document.getElementById('wreck-banner');
 const killFeed = document.getElementById('kill-feed');
 const guideModal = document.getElementById('guide-modal');
 
-let selectedColor = '#00f0ff';
-let selectedCarId = 'apex';
+let selectedColor = '#a855f7';
+let selectedCarId = 'gazelle';
 let myId = null;
 let currentRoom = null;
 let garageScene = null;
@@ -558,89 +561,377 @@ function createCarMesh(colorHex, carId) {
   const wheels = [];
   const taillights = [];
 
-  const templateKey =
-    carId === 'viper' ? 'concept'
-    : carId === 'touge' ? 'coupe'
-    : (carId === 'titan' || carId === 'dzvan') ? 'truck'
-    : 'ferrari';
+  if (carId === 'gazelle') {
+    // GAZELLE TOUR BUS — Purple/blue articulated tour bus with black waves, stars, "Gazelle" script & panoramic glass!
+    const busTex = createDecalTexture('#7e22ce', (ctx) => {
+      const grad = ctx.createLinearGradient(0, 0, 256, 256);
+      grad.addColorStop(0, '#9333ea');
+      grad.addColorStop(0.55, '#4f46e5');
+      grad.addColorStop(1, '#1d4ed8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
 
-  const tpl = glbTemplates[templateKey] || glbTemplates.ferrari;
+      // Black wavy hair stripes on upper edge
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(256, 0);
+      ctx.lineTo(256, 75);
+      ctx.bezierCurveTo(180, 105, 90, 45, 0, 82);
+      ctx.closePath();
+      ctx.fill();
 
-  if (tpl) {
-    const model = tpl.clone();
-    const customBodyMat = enhanceWithFresnelAndSSS(
-      new THREE.MeshPhysicalMaterial({
-        color: colorHex,
-        metalness: 0.72,
-        roughness: 0.14,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.06
-      }),
-      colorHex,
-      colorHex
+      // Pink/cyan swooshes & white stars
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.moveTo(0, 195);
+      ctx.quadraticCurveTo(128, 130, 256, 175);
+      ctx.lineTo(256, 230);
+      ctx.lineTo(0, 235);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      [[35, 115], [75, 95], [210, 110], [185, 200], [50, 210]].forEach(([sx, sy]) => {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Bold orange "Gazelle" logo
+      ctx.font = 'italic 900 54px Georgia';
+      ctx.fillStyle = '#fb923c';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3;
+      ctx.strokeText('Gazelle', 26, 162);
+      ctx.fillText('Gazelle', 26, 162);
+    });
+    const busMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: busTex, roughness: 0.25, clearcoat: 0.9 }), 0xc084fc, 0xf472b6);
+
+    const busShape = new THREE.Shape();
+    busShape.moveTo(-2.7, 0.35);
+    busShape.lineTo(2.6, 0.35);
+    busShape.quadraticCurveTo(2.95, 0.9, 2.5, 1.85);
+    busShape.quadraticCurveTo(1.8, 2.35, 0.6, 2.38);
+    busShape.lineTo(-2.55, 2.35);
+    busShape.quadraticCurveTo(-2.85, 1.8, -2.7, 0.35);
+
+    const busGeo = new THREE.ExtrudeGeometry(busShape, { depth: 2.25, bevelEnabled: true, bevelSegments: 4, bevelSize: 0.2, bevelThickness: 0.2 });
+    busGeo.rotateY(Math.PI / 2);
+    busGeo.translate(-1.125, 0, 0);
+    const busMesh = new THREE.Mesh(busGeo, busMat);
+    busMesh.castShadow = true;
+    bodyGroup.add(busMesh);
+
+    // Dark curved panoramic front windshield
+    const frontGlass = new THREE.Mesh(
+      new THREE.SphereGeometry(1.18, 20, 14, 0, Math.PI, 0, Math.PI * 0.55),
+      new THREE.MeshPhysicalMaterial({ color: 0x090d16, metalness: 0.9, roughness: 0.06, clearcoat: 1.0 })
     );
-    const rimColor = carId === 'touge' ? 0xfacc15 : carId === 'viper' ? 0x1e293b : carId === 'phantom' ? 0x00f0ff : 0xe2e8f0;
-    const customRimMat = new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.9, roughness: 0.18 });
+    frontGlass.scale.set(0.95, 1.15, 0.95);
+    frontGlass.rotation.x = -0.35;
+    frontGlass.position.set(0, 1.25, 1.85);
+    bodyGroup.add(frontGlass);
 
-    const glbWheels = [];
-    model.traverse((child) => {
-      if (child.isMesh) {
-        if (child.name === 'body' || (templateKey === 'truck' && child.name === 'Cesium_Milk_Truck')) {
-          child.material = customBodyMat;
-        } else if (child.name && child.name.startsWith('rim_')) {
-          child.material = customRimMat;
-        }
-      }
-      if (child.name && (child.name.startsWith('wheel_') || child.name.includes('Wheels'))) {
-        glbWheels.push(child);
+    // Articulated accordion joint near rear
+    const joint = new THREE.Mesh(new THREE.BoxGeometry(2.45, 2.0, 0.38), darkMat);
+    joint.position.set(0, 1.35, -1.65);
+    bodyGroup.add(joint);
+
+    [[-1.25, 0.46, 1.75], [1.25, 0.46, 1.75], [-1.25, 0.46, -1.05], [1.25, 0.46, -1.05], [-1.25, 0.46, -2.25], [1.25, 0.46, -2.25]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.46, 0.38, 0x111827, 0xc084fc));
+    });
+  } else if (carId === 'giraffe') {
+    // GIRAFFE VAN — Extra-tall vertical cream & spotted camper van with giraffe head poking out!
+    const giraffeTex = createDecalTexture('#fef3c7', (ctx) => {
+      ctx.fillStyle = '#d97706';
+      [[38, 45, 24], [115, 35, 28], [200, 60, 26], [65, 130, 30], [160, 145, 25], [220, 180, 28], [45, 215, 26], [135, 225, 30]].forEach(([gx, gy, gr]) => {
+        ctx.beginPath();
+        ctx.ellipse(gx, gy, gr, gr * 0.78, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    });
+    const spotMat = new THREE.MeshStandardMaterial({ map: giraffeTex, roughness: 0.38 });
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35 });
+
+    const vanLower = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.25, 2.0, 20), spotMat);
+    vanLower.scale.set(1.0, 1.0, 1.55);
+    vanLower.position.set(0, 1.35, 0);
+    vanLower.castShadow = true;
+    bodyGroup.add(vanLower);
+
+    const vanTop = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.18, 1.45, 20), creamMat);
+    vanTop.scale.set(1.0, 1.0, 1.5);
+    vanTop.position.set(0, 2.95, 0);
+    vanTop.castShadow = true;
+    bodyGroup.add(vanTop);
+
+    // Tall vertical panoramic windshield
+    const tallGlass = new THREE.Mesh(new THREE.CylinderGeometry(1.04, 1.14, 2.4, 16, 1, false, -0.7, 1.4), glassMat);
+    tallGlass.position.set(0, 2.25, 0.85);
+    bodyGroup.add(tallGlass);
+
+    // Giraffe neck & cute head sticking out upper side window!
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.1, 10), spotMat);
+    neck.position.set(0.95, 3.35, -0.35);
+    neck.rotation.z = -0.55;
+    bodyGroup.add(neck);
+    const gHead = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), spotMat);
+    gHead.scale.set(1.3, 0.9, 0.9);
+    gHead.position.set(1.35, 3.82, -0.35);
+    bodyGroup.add(gHead);
+    // Tiny ossicones (horns)
+    [-0.08, 0.08].forEach((hz) => {
+      const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.22, 6), darkMat);
+      horn.position.set(1.3, 4.08, -0.35 + hz);
+      bodyGroup.add(horn);
+    });
+
+    [[-1.18, 0.48, 1.1], [1.18, 0.48, 1.1], [-1.18, 0.48, -1.1], [1.18, 0.48, -1.1]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.48, 0.38, 0x111827, 0xfef3c7));
+    });
+  } else if (carId === 'rhino') {
+    // RHINOMOBILE — Olive-green rounded armored 4x4 with roof cage, silver grille & curved rhino horn on hood!
+    const oliveMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0x4d6b43, roughness: 0.42, metalness: 0.25, clearcoat: 0.5 }), 0x84cc16, 0x4d6b43);
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 });
+
+    const domeBody = new THREE.Mesh(new THREE.SphereGeometry(1.55, 22, 16), oliveMat);
+    domeBody.scale.set(0.92, 0.95, 1.45);
+    domeBody.position.set(0, 1.35, -0.1);
+    domeBody.castShadow = true;
+    bodyGroup.add(domeBody);
+
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.72, 1.55), oliveMat);
+    hood.position.set(0, 0.95, 1.45);
+    hood.castShadow = true;
+    bodyGroup.add(hood);
+
+    // Chrome front grille + silver rhino horn on hood!
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.45, 0.16), chromeMat);
+    grille.position.set(0, 0.85, 2.25);
+    bodyGroup.add(grille);
+
+    const rhinoHorn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.75, 10), chromeMat);
+    rhinoHorn.position.set(0, 1.55, 1.95);
+    rhinoHorn.rotation.x = 0.42;
+    bodyGroup.add(rhinoHorn);
+
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.6, 0.15), glassMat);
+    windshield.position.set(0, 1.68, 1.05);
+    windshield.rotation.x = -0.35;
+    bodyGroup.add(windshield);
+
+    // Roof luggage cage
+    const roofRack = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.06, 8, 20), darkMat);
+    roofRack.rotation.x = Math.PI / 2;
+    roofRack.position.set(0, 2.75, -0.2);
+    bodyGroup.add(roofRack);
+
+    [[-1.38, 0.64, 1.45], [1.38, 0.64, 1.45], [-1.38, 0.64, -1.45], [1.38, 0.64, -1.45]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.64, 0.5, 0x111827, 0x94a3b8));
+    });
+  } else if (carId === 'limo') {
+    // KOSLOV'S LIMO — Long sleek icy-white/blue stretched Cadillac limousine with glowing cyan underglow!
+    const iceMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, metalness: 0.55, roughness: 0.14, clearcoat: 1.0 }), 0x38bdf8, 0xe0f2fe);
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.95, roughness: 0.1 });
+
+    const limoLower = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.68, 6.6), iceMat);
+    limoLower.position.set(0, 0.72, 0);
+    limoLower.castShadow = true;
+    bodyGroup.add(limoLower);
+
+    const limoRoof = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 3.9), iceMat);
+    limoRoof.position.set(0, 1.3, -0.35);
+    limoRoof.castShadow = true;
+    bodyGroup.add(limoRoof);
+
+    // Tinted limousine side windows & windshield
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.44, 3.4), new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.85 }));
+    sideGlass.position.set(0, 1.28, -0.35);
+    bodyGroup.add(sideGlass);
+
+    // Chrome Cadillac grille
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.42, 0.15), chromeMat);
+    grille.position.set(0, 0.72, 3.32);
+    bodyGroup.add(grille);
+
+    // Extra bright cyan neon underglow strip
+    const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.08, 6.4), new THREE.MeshBasicMaterial({ color: 0x00f0ff }));
+    neonStrip.position.set(0, 0.25, 0);
+    group.add(neonStrip);
+
+    [[-1.12, 0.44, 2.2], [1.12, 0.44, 2.2], [-1.12, 0.44, -2.2], [1.12, 0.44, -2.2]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.44, 0.32, 0x111827, 0xe2e8f0));
+    });
+  } else if (carId === 'meerkat') {
+    // MEERKAT CAR — Rounded yellow & red Swiss-cheese bubble van with meerkat heads poking out the top!
+    const cheeseTex = createDecalTexture('#facc15', (ctx) => {
+      ctx.fillStyle = '#92400e';
+      [[55, 65, 22], [175, 55, 26], [120, 140, 28], [205, 175, 20], [50, 205, 24]].forEach(([hx, hy, hr]) => {
+        ctx.beginPath();
+        ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    });
+    const cheeseMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: cheeseTex, roughness: 0.3, clearcoat: 0.6 }), 0xfacc15, 0xfef08a);
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
+
+    const pod = new THREE.Mesh(new THREE.SphereGeometry(1.48, 24, 18), cheeseMat);
+    pod.scale.set(0.95, 0.92, 1.48);
+    pod.position.set(0, 1.32, 0);
+    pod.castShadow = true;
+    bodyGroup.add(pod);
+
+    const redSkirt = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.42, 0.48, 22), redMat);
+    redSkirt.scale.set(0.96, 1, 1.45);
+    redSkirt.position.set(0, 0.65, 0);
+    bodyGroup.add(redSkirt);
+
+    const bubbleWindshield = new THREE.Mesh(new THREE.SphereGeometry(1.18, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.45), glassMat);
+    bubbleWindshield.rotation.x = Math.PI * 0.38;
+    bubbleWindshield.position.set(0, 1.42, 0.95);
+    bodyGroup.add(bubbleWindshield);
+
+    // 4 cute meerkat heads poking out of the roof!
+    [[-0.45, 2.55, 0.25], [0.45, 2.55, 0.25], [-0.4, 2.5, -0.55], [0.4, 2.5, -0.55]].forEach(([mx, my, mz]) => {
+      const mHead = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 }));
+      mHead.position.set(mx, my, mz);
+      bodyGroup.add(mHead);
+      const snout = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+      snout.position.set(mx, my - 0.04, mz + 0.2);
+      bodyGroup.add(snout);
+    });
+
+    [[-1.25, 0.44, 1.2], [1.25, 0.44, 1.2], [-1.25, 0.44, -1.2], [1.25, 0.44, -1.2]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.44, 0.36, 0x111827, 0xf8fafc));
+    });
+  } else if (carId === 'tiger') {
+    // TIGER CAR — Smooth rounded orange sports coupe with bold black tiger stripes!
+    const tigerTex = createDecalTexture('#f97316', (ctx) => {
+      ctx.fillStyle = '#0f172a';
+      for (let y = 10; y < 256; y += 38) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.quadraticCurveTo(128, y + 18, 256, y - 5);
+        ctx.lineTo(256, y + 14);
+        ctx.quadraticCurveTo(128, y + 32, 0, y + 16);
+        ctx.closePath();
+        ctx.fill();
       }
     });
-    bodyGroup.add(model);
+    const tigerMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ map: tigerTex, roughness: 0.22, clearcoat: 0.9 }), 0xf97316, 0xfb923c);
 
-    // DZ POWER Satellite Dish + Branding mounted on the real 3D truck!
-    if (carId === 'dzvan') {
-      const dishGroup = new THREE.Group();
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.55, 10), darkMat);
-      mast.position.y = 0.25;
-      dishGroup.add(mast);
-      const bowl = new THREE.Mesh(
-        new THREE.SphereGeometry(0.82, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, side: THREE.DoubleSide })
-      );
-      bowl.position.set(0, 0.85, 0);
-      bowl.rotation.x = Math.PI * 0.65;
-      dishGroup.add(bowl);
-      dishGroup.position.set(0, 2.35, -0.6);
-      dishGroup.rotation.y = 0.4;
-      bodyGroup.add(dishGroup);
-    }
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1.38, 24, 18), tigerMat);
+    body.scale.set(0.95, 0.62, 1.78);
+    body.position.set(0, 0.85, 0);
+    body.castShadow = true;
+    bodyGroup.add(body);
 
-    // Class-specific Carbon GT Aero Kits for APEX LM
-    if (carId === 'phantom') {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.06, 0.44), darkMat);
-      wing.position.set(0, 1.42, -2.28);
-      wing.rotation.x = -0.1;
-      wing.castShadow = true;
-      bodyGroup.add(wing);
-      [-0.68, 0.68].forEach((sx) => {
-        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.18), darkMat);
-        strut.position.set(sx, 1.16, -2.22);
-        bodyGroup.add(strut);
-      });
-      const roofScoop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.24, 0.95), darkMat);
-      roofScoop.position.set(0, 1.38, -0.35);
-      bodyGroup.add(roofScoop);
-    }
+    const cabin = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 14), glassMat);
+    cabin.scale.set(0.92, 0.68, 1.2);
+    cabin.position.set(0, 1.35, -0.2);
+    bodyGroup.add(cabin);
 
-    glbWheels.forEach((gw) => {
-      wheels.push({ steerGroup: new THREE.Group(), spinGroup: gw });
+    const roofCap = new THREE.Mesh(new THREE.SphereGeometry(0.96, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), tigerMat);
+    roofCap.scale.set(0.95, 0.55, 1.15);
+    roofCap.position.set(0, 1.52, -0.25);
+    bodyGroup.add(roofCap);
+
+    [[-1.22, 0.46, 1.4], [1.22, 0.46, 1.4], [-1.22, 0.46, -1.4], [1.22, 0.46, -1.4]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.46, 0.36, 0x111827, 0xfacc15));
+    });
+  } else if (carId === 'pinkpod') {
+    // KITTY POD — Cute rounded pink micro-car with cat/mouse ears on top!
+    const pinkMat = enhanceWithFresnelAndSSS(new THREE.MeshPhysicalMaterial({ color: 0xf472b6, roughness: 0.22, clearcoat: 0.9 }), 0xf9a8d4, 0xec4899);
+
+    const pod = new THREE.Mesh(new THREE.SphereGeometry(1.28, 22, 16), pinkMat);
+    pod.scale.set(0.95, 0.82, 1.35);
+    pod.position.set(0, 1.05, 0);
+    pod.castShadow = true;
+    bodyGroup.add(pod);
+
+    const cabin = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14), glassMat);
+    cabin.scale.set(0.95, 0.85, 1.05);
+    cabin.position.set(0, 1.52, -0.1);
+    bodyGroup.add(cabin);
+
+    // Cute cat ears on roof!
+    [-0.52, 0.52].forEach((ex) => {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 12), pinkMat);
+      ear.position.set(ex, 2.28, -0.1);
+      ear.rotation.z = ex > 0 ? -0.25 : 0.25;
+      bodyGroup.add(ear);
+    });
+
+    [[-1.15, 0.44, 1.15], [1.15, 0.44, 1.15], [-1.15, 0.44, -1.15], [1.15, 0.44, -1.15]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.44, 0.34, 0x111827, 0xf472b6));
     });
   } else {
-    // Brief fallback while GLBs finish downloading
-    const gtGeo = new THREE.BoxGeometry(2.1, 0.7, 4.6);
-    const gtMesh = new THREE.Mesh(gtGeo, paintMat);
-    gtMesh.position.y = 0.6;
-    bodyGroup.add(gtMesh);
+    // RED CONVERTIBLE (uses photorealistic ferrari.glb) + DZ POWER (uses milk_truck.glb)
+    const templateKey = carId === 'dzvan' ? 'truck' : 'ferrari';
+    const tpl = glbTemplates[templateKey] || glbTemplates.ferrari;
+
+    if (tpl) {
+      const model = tpl.clone();
+      const bodyColor = carId === 'redconv' ? 0xef4444 : colorHex;
+      const customBodyMat = enhanceWithFresnelAndSSS(
+        new THREE.MeshPhysicalMaterial({
+          color: bodyColor,
+          metalness: 0.72,
+          roughness: 0.14,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06
+        }),
+        bodyColor,
+        bodyColor
+      );
+      const customRimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.18 });
+
+      const glbWheels = [];
+      model.traverse((child) => {
+        if (child.isMesh) {
+          if (child.name === 'body' || (templateKey === 'truck' && child.name === 'Cesium_Milk_Truck')) {
+            child.material = customBodyMat;
+          } else if (child.name && child.name.startsWith('rim_')) {
+            child.material = customRimMat;
+          }
+        }
+        if (child.name && (child.name.startsWith('wheel_') || child.name.includes('Wheels'))) {
+          glbWheels.push(child);
+        }
+      });
+      bodyGroup.add(model);
+
+      if (carId === 'redconv') {
+        // Fox & Wolf characters inside the red convertible!
+        addCartoonDriver(bodyGroup, 0.55, -0.1, 0xf97316, 0x0f172a);
+      }
+
+      if (carId === 'dzvan') {
+        const dishGroup = new THREE.Group();
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.55, 10), darkMat);
+        mast.position.y = 0.25;
+        dishGroup.add(mast);
+        const bowl = new THREE.Mesh(
+          new THREE.SphereGeometry(0.82, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, side: THREE.DoubleSide })
+        );
+        bowl.position.set(0, 0.85, 0);
+        bowl.rotation.x = Math.PI * 0.65;
+        dishGroup.add(bowl);
+        dishGroup.position.set(0, 2.35, -0.6);
+        dishGroup.rotation.y = 0.4;
+        bodyGroup.add(dishGroup);
+      }
+
+      glbWheels.forEach((gw) => {
+        wheels.push({ steerGroup: new THREE.Group(), spinGroup: gw });
+      });
+    } else {
+      const gtMesh = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.7, 4.6), paintMat);
+      gtMesh.position.y = 0.6;
+      bodyGroup.add(gtMesh);
+    }
   }
 
   // Headlights & Dynamic Taillights
@@ -1445,8 +1736,8 @@ function initGaragePreview() {
   const initW = canvas.parentElement.clientWidth || 500;
   const initH = canvas.parentElement.clientHeight || 225;
   garageCam = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 100);
-  garageCam.position.set(5.4, 2.8, 6.0);
-  garageCam.lookAt(0, 0.9, 0);
+  garageCam.position.set(6.4, 3.3, 7.0);
+  garageCam.lookAt(0, 1.2, 0);
 
   garageRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   garageRenderer.setSize(initW, initH, false);
