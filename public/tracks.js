@@ -1,14 +1,14 @@
 const TRACK_CONFIGS = {
   playroom: {
-    name: 'TOY PLAYROOM',
-    sky: 0xdbeafe,
-    floor: 0xe2e8f0,
-    road: 0x2b3445,
-    railA: 0xfacc15,
-    railB: 0xef4444,
-    curbA: '#ef4444',
-    curbB: '#ffffff',
-    propColors: [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6],
+    name: "ANDY'S ROOM // TOY STORY",
+    sky: 0x60a5fa,
+    floor: 0xb97a45,
+    road: 0xff6a00,
+    railA: 0x2563eb,
+    railB: 0xfacc15,
+    curbA: '#2563eb',
+    curbB: '#facc15',
+    propColors: [0xef4444, 0x3b82f6, 0x22c55e, 0xfacc15, 0xa855f7],
     propType: 'toys',
     points: [
       [0, 0, -160], [160, 12, -130], [190, 22, 20], [130, 8, 160], [-130, 0, 160], [-190, 16, 20], [-160, 6, -130]
@@ -345,7 +345,18 @@ function createFloorTexture(cfg) {
   ctx.fillStyle = '#' + cfg.floor.toString(16).padStart(6, '0');
   ctx.fillRect(0, 0, 512, 512);
 
-  if (cfg.propType === 'kitchen' || cfg.propType === 'bathroom') {
+  if (cfg.propType === 'toys') {
+    // Warm honey-oak wooden plank floor for Andy's bedroom
+    ctx.strokeStyle = 'rgba(92, 51, 23, 0.35)';
+    ctx.lineWidth = 4;
+    for (let y = 0; y < 512; y += 64) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+      const offset = (y / 64) % 2 === 0 ? 0 : 128;
+      for (let x = offset; x < 512; x += 256) {
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 64); ctx.stroke();
+      }
+    }
+  } else if (cfg.propType === 'kitchen' || cfg.propType === 'bathroom') {
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     for (let y = 0; y < 512; y += 64) {
       for (let x = 0; x < 512; x += 64) {
@@ -439,6 +450,84 @@ function createBoostPadTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function createToyStoryWallpaperTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#4a90e2';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Iconic Toy Story fluffy white clouds
+  ctx.fillStyle = '#ffffff';
+  const clouds = [
+    [90, 110, 48], [260, 85, 52], [430, 130, 44],
+    [160, 260, 55], [350, 245, 48], [70, 390, 46],
+    [265, 405, 52], [440, 370, 45]
+  ];
+  clouds.forEach(([cx, cy, r]) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.65, 0, Math.PI * 2);
+    ctx.arc(cx - r * 0.5, cy + r * 0.15, r * 0.48, 0, Math.PI * 2);
+    ctx.arc(cx + r * 0.5, cy + r * 0.15, r * 0.48, 0, Math.PI * 2);
+    ctx.arc(cx, cy - r * 0.25, r * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // White baseboard trim at bottom
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 482, 512, 30);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(5, 1);
+  return tex;
+}
+
+function createPixarBallTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#2563eb';
+  ctx.fillRect(0, 102, 256, 52);
+  // Red star in the middle
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? 34 : 14;
+    const ang = (i * Math.PI) / 5 - Math.PI / 2;
+    const px = 128 + Math.cos(ang) * rad;
+    const py = 128 + Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  return new THREE.CanvasTexture(c);
+}
+
+function createAlphabetBlockTexture(letter, borderHex) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fef3c7';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = borderHex;
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, 114, 114);
+  ctx.fillStyle = borderHex;
+  ctx.font = '900 74px Georgia';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(letter, 64, 68);
+  return new THREE.CanvasTexture(c);
+}
+
 function buildDetailedProp(cfg, idx) {
   const col = cfg.propColors[idx % cfg.propColors.length];
   const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.42, metalness: 0.15 });
@@ -447,26 +536,54 @@ function buildDetailedProp(cfg, idx) {
   const g = new THREE.Group();
 
   if (cfg.propType === 'toys') {
-    if (idx % 3 === 0) {
-      const block = new THREE.Mesh(new THREE.BoxGeometry(30, 22, 30), mat);
-      block.position.y = 11;
+    const letters = ['A', 'B', 'C', 'T', 'S', '1', '2', '3'];
+    const borderCols = ['#ef4444', '#2563eb', '#16a34a', '#ea580c'];
+    if (idx % 4 === 0) {
+      // Giant Wooden Alphabet Block (A, B, C...)
+      const tex = createAlphabetBlockTexture(letters[idx % letters.length], borderCols[idx % borderCols.length]);
+      const block = new THREE.Mesh(
+        new THREE.BoxGeometry(36, 36, 36),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 })
+      );
+      block.position.y = 18;
       block.castShadow = true;
       g.add(block);
-      [[-7, -7], [7, -7], [-7, 7], [7, 7]].forEach(([sx, sz]) => {
-        const stud = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 4, 14), mat);
-        stud.position.set(sx, 24, sz);
-        g.add(stud);
-      });
-    } else if (idx % 3 === 1) {
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(16, 20, 16), mat);
-      ball.position.y = 16;
+    } else if (idx % 4 === 1) {
+      // Iconic Pixar Yellow/Blue/Red-Star Ball!
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(22, 24, 20),
+        new THREE.MeshStandardMaterial({ map: createPixarBallTexture(), roughness: 0.35 })
+      );
+      ball.position.y = 22;
       ball.castShadow = true;
       g.add(ball);
+    } else if (idx % 4 === 2) {
+      // Giant Stacked LEGO Tower
+      const block = new THREE.Mesh(new THREE.BoxGeometry(34, 24, 34), mat);
+      block.position.y = 12;
+      block.castShadow = true;
+      g.add(block);
+      [[-8, -8], [8, -8], [-8, 8], [8, 8]].forEach(([sx, sz]) => {
+        const stud = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 5, 14), mat);
+        stud.position.set(sx, 26, sz);
+        g.add(stud);
+      });
     } else {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(18, 38, 4), mat);
-      cone.position.y = 19;
-      cone.castShadow = true;
-      g.add(cone);
+      // Toy Rocket Ship (Pizza Planet / Buzz Lightyear style!)
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(10, 14, 48, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+      body.position.y = 24;
+      body.castShadow = true;
+      g.add(body);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(10, 20, 16), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 }));
+      nose.position.y = 58;
+      g.add(nose);
+      [0, 1, 2].forEach((f) => {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(2, 16, 12), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+        const a = (f * Math.PI * 2) / 3;
+        fin.position.set(Math.cos(a) * 14, 10, Math.sin(a) * 14);
+        fin.rotation.y = -a + Math.PI / 2;
+        g.add(fin);
+      });
     }
   } else if (cfg.propType === 'kitchen') {
     if (idx % 2 === 0) {
@@ -640,12 +757,68 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
   scene.background = new THREE.Color(cfg.sky);
   scene.fog = new THREE.FogExp2(cfg.sky, 0.00072);
 
-  // 360° Skybox Dome
-  const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(1850, 32, 20),
-    new THREE.MeshBasicMaterial({ map: createSkyDomeTexture(cfg), side: THREE.BackSide, fog: false })
-  );
-  scene.add(skyDome);
+  // 360° Skybox Dome + Andy's Toy Story Bedroom Walls & Furniture when on 'toys'
+  if (cfg.propType === 'toys') {
+    const wallTex = createToyStoryWallpaperTexture();
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.8 });
+    const roomSize = 1800;
+    const wallH = 520;
+    [
+      [0, wallH / 2, -roomSize / 2, 0],
+      [0, wallH / 2, roomSize / 2, Math.PI],
+      [-roomSize / 2, wallH / 2, 0, Math.PI / 2],
+      [roomSize / 2, wallH / 2, 0, -Math.PI / 2]
+    ].forEach(([wx, wy, wz, ry]) => {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(roomSize, wallH), wallMat);
+      wall.position.set(wx, wy, wz);
+      wall.rotation.y = ry;
+      scene.add(wall);
+    });
+
+    // Ceiling
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(roomSize, roomSize),
+      new THREE.MeshBasicMaterial({ color: 0xfffbeb, side: THREE.DoubleSide })
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = wallH;
+    scene.add(ceiling);
+
+    // Giant Andy's Bed against the back-left corner
+    const bedGroup = new THREE.Group();
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(360, 75, 520), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 }));
+    frame.position.y = 38;
+    bedGroup.add(frame);
+    const quilt = new THREE.Mesh(new THREE.BoxGeometry(345, 36, 420), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.7 }));
+    quilt.position.set(0, 88, 35);
+    bedGroup.add(quilt);
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(365, 160, 28), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 }));
+    headboard.position.set(0, 95, -245);
+    bedGroup.add(headboard);
+    [-90, 90].forEach((px) => {
+      const pillow = new THREE.Mesh(new THREE.BoxGeometry(120, 28, 75), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
+      pillow.position.set(px, 102, -195);
+      bedGroup.add(pillow);
+    });
+    bedGroup.position.set(-640, 0, -560);
+    scene.add(bedGroup);
+
+    // Colorful Kids Rug in the center of the bedroom
+    const rug = new THREE.Mesh(
+      new THREE.PlaneGeometry(760, 560),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.95 })
+    );
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(0, -0.25, 0);
+    rug.receiveShadow = true;
+    scene.add(rug);
+  } else {
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(1850, 32, 20),
+      new THREE.MeshBasicMaterial({ map: createSkyDomeTexture(cfg), side: THREE.BackSide, fog: false })
+    );
+    scene.add(skyDome);
+  }
 
   const TRACK_SCALE = 2.6;
   const controlPoints = cfg.points.map(([x, y, z]) => new THREE.Vector3(x * TRACK_SCALE, y * 1.4, z * TRACK_SCALE));
