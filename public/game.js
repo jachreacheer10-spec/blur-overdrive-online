@@ -16,7 +16,7 @@ if (typeof THREE.GLTFLoader === 'function') {
   const gltfLoader = new THREE.GLTFLoader();
   if (typeof THREE.DRACOLoader === 'function') {
     const dracoLoader = new THREE.DRACOLoader();
-    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/v1/decoders/');
+    dracoLoader.setDecoderPath('/vendor/draco/');
     gltfLoader.setDRACOLoader(dracoLoader);
   }
   gltfLoader.load('/assets/models/ferrari.glb', (gltf) => {
