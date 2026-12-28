@@ -690,37 +690,24 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Animated Water Caustics layer over floor
-  const causticsTex = createCausticsTexture();
-  const causticsPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(3600, 3600),
-    new THREE.MeshBasicMaterial({
-      map: causticsTex,
-      transparent: true,
-      opacity: cfg.propType === 'bathroom' || cfg.propType === 'kitchen' || cfg.propType === 'garden' ? 0.28 : 0.12,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    })
-  );
-  causticsPlane.rotation.x = -Math.PI / 2;
-  causticsPlane.position.y = -0.30;
-  scene.add(causticsPlane);
-
-  // Volumetric God-Ray Light Shafts
-  const rayMat = new THREE.MeshBasicMaterial({
-    color: cfg.sky,
-    transparent: true,
-    opacity: 0.06,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide
-  });
-  [[-220, -220], [260, -140], [-180, 260], [240, 280]].forEach(([rx, rz]) => {
-    const shaft = new THREE.Mesh(new THREE.ConeGeometry(130, 380, 16, 1, true), rayMat);
-    shaft.position.set(rx, 175, rz);
-    shaft.rotation.z = 0.18;
-    scene.add(shaft);
-  });
+  // Animated Water Caustics only on wet/water rooms (Bathroom, Kitchen, Garden)
+  let causticsTex = null;
+  if (cfg.propType === 'bathroom' || cfg.propType === 'kitchen' || cfg.propType === 'garden') {
+    causticsTex = createCausticsTexture();
+    const causticsPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(3600, 3600),
+      new THREE.MeshBasicMaterial({
+        map: causticsTex,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    causticsPlane.rotation.x = -Math.PI / 2;
+    causticsPlane.position.y = -0.30;
+    scene.add(causticsPlane);
+  }
 
   const roadWidth = 48;
   const halfRoad = roadWidth / 2;
@@ -760,12 +747,14 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
   scene.add(buildRibbonMesh(leftCurbPts, 1.4, 0.08, curbMat, true, bankAngles));
   scene.add(buildRibbonMesh(rightCurbPts, 1.4, 0.08, curbMat, true, bankAngles));
 
-  // Guardrail posts & elevated track supports
+  // Guardrail posts & elevated track supports (aligned with banked edges!)
+  const colliders = [];
   for (let i = 0; i < points.length - 1; i += 6) {
     const p = points[i];
     const next = points[(i + 1) % points.length];
     const angle = Math.atan2(next.x - p.x, next.z - p.z);
-    const right = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
+    const right = new THREE.Vector3(next.z - p.z, 0, -(next.x - p.x)).normalize();
+    const bankY = Math.sin(bankAngles[i]) * (halfRoad + 2.8);
 
     const railMat = new THREE.MeshStandardMaterial({
       color: i % 12 === 0 ? cfg.railA : cfg.railB,
@@ -775,9 +764,9 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     });
 
     [-1, 1].forEach((side) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.5, 11.5), railMat);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 11.5), railMat);
       rail.position.copy(p).addScaledVector(right, side * (halfRoad + 2.8));
-      rail.position.y = p.y + 0.75;
+      rail.position.y = p.y + side * bankY + 0.9;
       rail.rotation.y = angle;
       rail.castShadow = true;
       scene.add(rail);
@@ -796,10 +785,11 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     }
   }
 
-  // Checkered Start/Finish Line + Arch
+  // Checkered Start/Finish Line + Arch with physical side pillars
   const startP = points[0];
   const nextP = points[1];
   const startAngle = Math.atan2(nextP.x - startP.x, nextP.z - startP.z);
+  const startRight = new THREE.Vector3(nextP.z - startP.z, 0, -(nextP.x - startP.x)).normalize();
 
   const finishLine = new THREE.Mesh(
     new THREE.PlaneGeometry(roadWidth, 6),
@@ -807,18 +797,30 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
   );
   finishLine.rotation.x = -Math.PI / 2;
   finishLine.rotation.z = -startAngle;
-  finishLine.position.set(startP.x, startP.y + 0.12, startP.z);
+  finishLine.position.set(startP.x, startP.y + 0.14, startP.z);
   finishLine.receiveShadow = true;
   scene.add(finishLine);
 
   const arch = new THREE.Mesh(
-    new THREE.BoxGeometry(roadWidth + 4, 2.4, 2.6),
+    new THREE.BoxGeometry(roadWidth + 6, 2.4, 2.6),
     new THREE.MeshStandardMaterial({ color: cfg.railA, roughness: 0.3, metalness: 0.4 })
   );
-  arch.position.set(startP.x, startP.y + 9.5, startP.z);
+  arch.position.set(startP.x, startP.y + 10.5, startP.z);
   arch.rotation.y = startAngle;
   arch.castShadow = true;
   scene.add(arch);
+
+  [-1, 1].forEach((side) => {
+    const pPos = startP.clone().addScaledVector(startRight, side * (halfRoad + 1.8));
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.2, 1.4, 11, 12),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.5 })
+    );
+    pillar.position.set(pPos.x, startP.y + 5.5, pPos.z);
+    pillar.castShadow = true;
+    scene.add(pillar);
+    colliders.push({ x: pPos.x, y: startP.y, z: pPos.z, radius: 1.5, label: 'برج البداية' });
+  });
 
   // Detailed multi-part room props with shadows
   const propSpots = [
@@ -834,45 +836,80 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     scene.add(propGroup);
   });
 
-  // Glowing Neon Tunnels along track (2 sections)
+  // Glowing Neon Tunnels along track (properly oriented perpendicular across the road + solid pillar colliders!)
   [Math.floor(points.length * 0.28), Math.floor(points.length * 0.68)].forEach((startT) => {
-    for (let k = 0; k < 24; k += 4) {
+    for (let k = 0; k < 28; k += 4) {
       const idx = (startT + k) % points.length;
       const p = points[idx];
       const np = points[(idx + 1) % points.length];
       const angle = Math.atan2(np.x - p.x, np.z - p.z);
+      const right = new THREE.Vector3(np.z - p.z, 0, -(np.x - p.x)).normalize();
+
+      // TorusGeometry lies in XY plane, so rotation.y = angle makes it span cleanly across the road!
       const archRing = new THREE.Mesh(
-        new THREE.TorusGeometry(halfRoad + 3.5, 0.9, 8, 20, Math.PI),
+        new THREE.TorusGeometry(halfRoad + 1.5, 1.05, 10, 24, Math.PI),
         new THREE.MeshStandardMaterial({
           color: 0x0f172a,
           emissive: k % 8 === 0 ? cfg.railA : cfg.railB,
-          emissiveIntensity: 0.75,
+          emissiveIntensity: 0.7,
           roughness: 0.3
         })
       );
-      archRing.position.set(p.x, p.y, p.z);
-      archRing.rotation.y = angle + Math.PI / 2;
+      archRing.position.set(p.x, p.y - 0.5, p.z);
+      archRing.rotation.y = angle;
+      archRing.castShadow = true;
       scene.add(archRing);
+
+      // Physical Tunnel Edge Pillars (cars collide with them if they veer into the tunnel wall!)
+      [-1, 1].forEach((side) => {
+        const pilPos = p.clone().addScaledVector(right, side * (halfRoad + 0.5));
+        const bankY = Math.sin(bankAngles[idx]) * (halfRoad + 0.5);
+        colliders.push({ x: pilPos.x, y: p.y + side * bankY, z: pilPos.z, radius: 1.4, label: 'جدار النفق' });
+      });
     }
   });
 
-  // Glowing Boost Pads on track
+  // Track Chicane / Traffic Cones & Tire Barriers (physical collidable obstacles on select straightaways!)
+  [140, 340, 500, 640].forEach((oIdx, n) => {
+    const idx = oIdx % points.length;
+    const p = points[idx];
+    const np = points[(idx + 1) % points.length];
+    const right = new THREE.Vector3(np.z - p.z, 0, -(np.x - p.x)).normalize();
+    const laneOffset = (n % 2 === 0 ? 1 : -1) * 11;
+    const bankY = Math.sin(bankAngles[idx]) * laneOffset;
+    const obsPos = p.clone().addScaledVector(right, laneOffset);
+    obsPos.y = p.y + bankY;
+
+    const barrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.45, 2.6, 14),
+      new THREE.MeshStandardMaterial({ color: n % 2 === 0 ? 0xf97316 : 0xef4444, roughness: 0.4 })
+    );
+    barrel.position.set(obsPos.x, obsPos.y + 1.3, obsPos.z);
+    barrel.castShadow = true;
+    scene.add(barrel);
+    colliders.push({ x: obsPos.x, y: obsPos.y, z: obsPos.z, radius: 1.6, label: 'حاجز الطريق' });
+  });
+
+  // Glowing Boost Pads on track (matching banked height!)
   const boostPads = [];
   const boostTex = createBoostPadTexture();
   const boostMat = new THREE.MeshBasicMaterial({ map: boostTex, transparent: true, opacity: 0.95 });
   [90, 240, 410, 580, 710].forEach((bIdx) => {
-    const p = points[bIdx % points.length];
-    const np = points[(bIdx + 1) % points.length];
+    const idx = bIdx % points.length;
+    const p = points[idx];
+    const np = points[(idx + 1) % points.length];
     const angle = Math.atan2(np.x - p.x, np.z - p.z);
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(10, 18), boostMat);
+    pad.rotation.order = 'YXZ';
+    pad.rotation.y = angle;
     pad.rotation.x = -Math.PI / 2;
-    pad.rotation.z = -angle;
-    pad.position.set(p.x, p.y + 0.16, p.z);
+    pad.rotation.z = bankAngles[idx];
+    pad.position.set(p.x, p.y + 0.18, p.z);
     scene.add(pad);
     boostPads.push({ pos: p.clone(), radius: 9.5 });
   });
 
-  // Pickups at exact 3D track elevation
+  // Pickups at exact 3D banked track elevation
   const pickups = [];
   for (let i = 25; i < points.length - 15; i += 32) {
     const p = points[i];
@@ -880,13 +917,14 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     const fwd = np.clone().sub(p).normalize();
     const right = new THREE.Vector3(fwd.z, 0, -fwd.x).normalize();
     const laneOffset = ((pickups.length % 3) - 1) * 10;
+    const bankY = Math.sin(bankAngles[i]) * laneOffset;
     const type = powerupTypes[Math.floor(Math.random() * powerupTypes.length)];
     const mesh = createPickupMesh(type);
     mesh.position.copy(p).addScaledVector(right, laneOffset);
-    mesh.position.y = p.y + 1.9;
+    mesh.position.y = p.y + bankY + 1.9;
     scene.add(mesh);
     pickups.push({ mesh, type, active: true, index: pickups.length, respawnAt: 0 });
   }
 
-  return { points, bankAngles, boostPads, pickups, causticsTex, trackName: cfg.name };
+  return { points, bankAngles, boostPads, colliders, pickups, causticsTex, trackName: cfg.name };
 }

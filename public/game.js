@@ -24,8 +24,12 @@ function normalizeGlbScene(rawScene, targetLength = 4.9, yawOffset = 0) {
 
   model.traverse((obj) => {
     if (obj.isMesh) {
-      obj.castShadow = true;
-      obj.receiveShadow = true;
+      if (obj.name && obj.name.toLowerCase().includes('shadow')) {
+        obj.visible = false;
+      } else {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
     }
   });
 
@@ -276,6 +280,7 @@ let scene, camera, renderer, composer = null, animFrameId;
 let trackPoints = [];
 let trackBankAngles = null;
 let trackBoostPads = [];
+let trackColliders = [];
 let trackCausticsTex = null;
 let skidMarks = [];
 let myCar = null;
@@ -1230,6 +1235,7 @@ function init3DScene(room, grid) {
   trackPoints = built.points;
   trackBankAngles = built.bankAngles || null;
   trackBoostPads = built.boostPads || [];
+  trackColliders = built.colliders || [];
   pickups = built.pickups;
   skidMarks = [];
   trackCausticsTex = built.causticsTex || null;
@@ -1642,13 +1648,56 @@ function gameLoop() {
 
     const curPt = trackPoints[bestIdx];
     const nextPt = trackPoints[(bestIdx + 2) % trackPoints.length];
-    myCar.mesh.position.y += (curPt.y - myCar.mesh.position.y) * 0.35;
+    const trackTangent = new THREE.Vector3(nextPt.x - curPt.x, 0, nextPt.z - curPt.z).normalize();
+    const trackRight = new THREE.Vector3(trackTangent.z, 0, -trackTangent.x).normalize();
+    const bankAngle = trackBankAngles ? trackBankAngles[bestIdx] : 0;
+
+    // Exact banked road surface Y at car's lateral offset so tires sit 100% flush on the asphalt!
+    const toCarHoriz = new THREE.Vector3(myCar.mesh.position.x - curPt.x, 0, myCar.mesh.position.z - curPt.z);
+    const signedLat = toCarHoriz.dot(trackRight);
+    const targetSurfaceY = curPt.y + signedLat * Math.sin(bankAngle) + 0.14;
+    myCar.mesh.position.y += (targetSurfaceY - myCar.mesh.position.y) * 0.65;
 
     // Subtle pitch on ramps/slopes + Banked Curve roll
     const slope = Math.atan2(nextPt.y - curPt.y, Math.hypot(nextPt.x - curPt.x, nextPt.z - curPt.z) || 1);
     myCar.mesh.rotation.x += (-slope - myCar.mesh.rotation.x) * 0.2;
-    const bankAngle = trackBankAngles ? trackBankAngles[bestIdx] : 0;
-    myCar.mesh.rotation.z += (bankAngle - myCar.mesh.rotation.z) * 0.15;
+    myCar.mesh.rotation.z += (bankAngle - myCar.mesh.rotation.z) * 0.2;
+
+    // Physical Collisions with Tunnels, Pillars, and Track Obstacles!
+    for (let c = 0; c < trackColliders.length; c++) {
+      const col = trackColliders[c];
+      const dx = myCar.mesh.position.x - col.x;
+      const dz = myCar.mesh.position.z - col.z;
+      const dist = Math.hypot(dx, dz);
+      const minSep = col.radius + 1.65;
+      if (dist > 0.001 && dist < minSep) {
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const overlap = minSep - dist;
+        myCar.mesh.position.x += nx * (overlap + 0.25);
+        myCar.mesh.position.z += nz * (overlap + 0.25);
+
+        const impactSpeed = Math.abs(myCar.speed);
+        if (impactSpeed > 0.35) {
+          myCar.speed *= -0.38;
+          cameraShake = Math.max(cameraShake, 0.9);
+          SoundEngine.playCrash();
+          triggerScreenVFX('vfx-damage', 220);
+          spawnParticles(
+            new THREE.Vector3(col.x + nx * col.radius, myCar.mesh.position.y + 0.8, col.z + nz * col.radius),
+            0xffaa00,
+            16,
+            0.7
+          );
+          if (!myCar.lastObstacleHit || now - myCar.lastObstacleHit > 600) {
+            myCar.lastObstacleHit = now;
+            applyDamage(6, col.label || 'عائق');
+          }
+        } else {
+          myCar.speed *= -0.2;
+        }
+      }
+    }
 
     // Boost Pads check
     if (now - myCar.lastBoostAt > 1200) {
@@ -1673,8 +1722,8 @@ function gameLoop() {
     myCar.closestIdx = bestIdx;
     myCar.progress = bestIdx / trackPoints.length;
 
-    // Realistic Track Barrier Collision Physics (deflection, wall-scrape friction, camera shake & metallic sparks)
-    const maxLateral = 21.2;
+    // Realistic Track Barrier Collision Physics (aligned with visible curb/guardrail at 23.2)
+    const maxLateral = 23.2;
     const distFromCenter = Math.hypot(myCar.mesh.position.x - curPt.x, myCar.mesh.position.z - curPt.z);
     if (distFromCenter > maxLateral) {
       const toCar = new THREE.Vector3(myCar.mesh.position.x - curPt.x, 0, myCar.mesh.position.z - curPt.z);
