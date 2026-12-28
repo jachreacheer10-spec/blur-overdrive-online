@@ -1,14 +1,35 @@
 const socket = io();
 
-// 5 Distinct Tiny Turbo Cars (Speed, Grip, Armor)
+// 6 Realistic Vehicles (Speed, Grip, Armor)
 const CAR_CATALOG = [
-  { id: 'apex', code: 'HOTROD', sub: 'هوت رود', speed: 85, grip: 85, armor: 80, maxSpeed: 1.18, accel: 0.030, turn: 0.044, maxHp: 100 },
-  { id: 'viper', code: 'CYBER POD', sub: 'سرعة قصوى', speed: 98, grip: 68, armor: 70, maxSpeed: 1.36, accel: 0.034, turn: 0.034, maxHp: 90 },
-  { id: 'touge', code: 'ROVER 6X6', sub: 'ثبات عالي', speed: 78, grip: 98, armor: 75, maxSpeed: 1.10, accel: 0.032, turn: 0.056, maxHp: 95 },
-  { id: 'titan', code: 'MONSTER BUS', sub: 'مدرّعة', speed: 74, grip: 72, armor: 100, maxSpeed: 1.05, accel: 0.025, turn: 0.036, maxHp: 145 },
-  { id: 'phantom', code: 'GALAXY UFO', sub: 'خفيف فائق', speed: 94, grip: 90, armor: 60, maxSpeed: 1.30, accel: 0.038, turn: 0.050, maxHp: 75 },
+  { id: 'apex', code: 'FERRARI GT', sub: 'سوبركار', speed: 88, grip: 86, armor: 80, maxSpeed: 1.22, accel: 0.031, turn: 0.044, maxHp: 100 },
+  { id: 'viper', code: 'VIPER GT3', sub: 'سرعة قصوى', speed: 98, grip: 74, armor: 72, maxSpeed: 1.38, accel: 0.035, turn: 0.036, maxHp: 90 },
+  { id: 'touge', code: 'TOUGE SPEC', sub: 'ثبات عالي', speed: 82, grip: 98, armor: 76, maxSpeed: 1.15, accel: 0.033, turn: 0.056, maxHp: 95 },
+  { id: 'titan', code: 'TITAN 4X4', sub: 'دفع رباعي', speed: 76, grip: 76, armor: 100, maxSpeed: 1.08, accel: 0.026, turn: 0.038, maxHp: 145 },
+  { id: 'phantom', code: 'APEX LM', sub: 'نموذج سباق', speed: 95, grip: 92, armor: 65, maxSpeed: 1.32, accel: 0.038, turn: 0.050, maxHp: 80 },
   { id: 'dzvan', code: 'DZ POWER', sub: 'شاحنة البث', speed: 82, grip: 80, armor: 95, maxSpeed: 1.15, accel: 0.029, turn: 0.042, maxHp: 130 }
 ];
+
+// Preload Photorealistic GLB Supercar Model
+let ferrariTemplate = null;
+if (typeof THREE.GLTFLoader === 'function') {
+  const gltfLoader = new THREE.GLTFLoader();
+  if (typeof THREE.DRACOLoader === 'function') {
+    const dracoLoader = new THREE.DRACOLoader();
+    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/v1/decoders/');
+    gltfLoader.setDRACOLoader(dracoLoader);
+  }
+  gltfLoader.load('/assets/models/ferrari.glb', (gltf) => {
+    ferrariTemplate = gltf.scene;
+    ferrariTemplate.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+    if (typeof updateGaragePreviewCar === 'function') updateGaragePreviewCar();
+  });
+}
 
 // UI Elements
 const screens = {
@@ -407,40 +428,42 @@ function addCartoonDriver(parent, y, z, helmetColor, visorColor = 0x00f0ff, styl
   return driver;
 }
 
-function addChunkyWheel(group, wx, wy, wz, radius, width, tireColor, rimColor, hollow = false) {
+function addChunkyWheel(group, wx, wy, wz, radius, width, tireColor, rimColor) {
   const steerGroup = new THREE.Group();
   const spinGroup = new THREE.Group();
 
-  if (hollow) {
-    // Futuristic hollow ring wheel like Cyber Pod in Image 1!
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(radius * 0.78, radius * 0.24, 12, 24),
-      new THREE.MeshStandardMaterial({ color: tireColor, roughness: 0.3, metalness: 0.5 })
-    );
-    ring.rotation.y = Math.PI / 2;
-    spinGroup.add(ring);
+  // Realistic rubber tire with chamfered sidewall
+  const tire = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, width, 24),
+    new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.1 })
+  );
+  tire.rotation.z = Math.PI / 2;
+  tire.castShadow = true;
+  spinGroup.add(tire);
 
-    const glow = new THREE.Mesh(
-      new THREE.TorusGeometry(radius * 0.62, 0.06, 8, 24),
-      new THREE.MeshBasicMaterial({ color: rimColor })
-    );
-    glow.rotation.y = Math.PI / 2;
-    spinGroup.add(glow);
-  } else {
-    const tire = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius, radius, width, 20),
-      new THREE.MeshStandardMaterial({ color: tireColor, roughness: 0.85 })
-    );
-    tire.rotation.z = Math.PI / 2;
-    tire.castShadow = true;
-    spinGroup.add(tire);
+  // Brake disc + red caliper
+  const disc = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width * 0.4, 18),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.25 })
+  );
+  disc.rotation.z = Math.PI / 2;
+  spinGroup.add(disc);
 
-    const rim = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.04, 12),
-      new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.65, roughness: 0.25 })
-    );
-    rim.rotation.z = Math.PI / 2;
-    spinGroup.add(rim);
+  // 5-Spoke Alloy Rim
+  const alloyMat = new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.88, roughness: 0.18 });
+  const rimBarrel = new THREE.Mesh(
+    new THREE.TorusGeometry(radius * 0.62, radius * 0.07, 8, 20),
+    alloyMat
+  );
+  rimBarrel.rotation.y = Math.PI / 2;
+  rimBarrel.position.x = wx > 0 ? width * 0.46 : -width * 0.46;
+  spinGroup.add(rimBarrel);
+
+  for (let s = 0; s < 5; s++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, radius * 1.12, 0.08), alloyMat);
+    spoke.rotation.x = (s * Math.PI) / 5;
+    spoke.position.x = wx > 0 ? width * 0.46 : -width * 0.46;
+    spinGroup.add(spoke);
   }
 
   steerGroup.add(spinGroup);
@@ -612,207 +635,122 @@ function createCarMesh(colorHex, carId) {
     [[-1.12, 0.48, 1.55], [1.12, 0.48, 1.55], [-1.12, 0.48, -1.45], [1.12, 0.48, -1.45]].forEach(([wx, wy, wz]) => {
       wheels.push(addChunkyWheel(group, wx, wy, wz, 0.48, 0.36, 0x111827, 0x94a3b8));
     });
-  } else if (carId === 'phantom') {
-    // GALAXY UFO — Pink & Cyan striped saucer + yellow dome lights + 3-eyed alien in glass dome!
-    const ufoTex = createDecalTexture('#ec4899', (ctx) => {
-      ctx.fillStyle = '#38bdf8';
-      for (let i = 0; i < 8; i += 2) {
-        ctx.beginPath();
-        ctx.moveTo(128, 128);
-        ctx.arc(128, 128, 128, (i * Math.PI) / 4, ((i + 1) * Math.PI) / 4);
-        ctx.closePath();
-        ctx.fill();
+  } else if (carId === 'titan') {
+    // TITAN 4X4 — Realistic Off-Road SUV / Tactical Truck with A/B/C pillars & alloy rims
+    const suvShape = new THREE.Shape();
+    suvShape.moveTo(-2.3, 0.55);
+    suvShape.lineTo(2.35, 0.55);
+    suvShape.lineTo(2.4, 1.15);
+    suvShape.lineTo(1.2, 1.25);
+    suvShape.lineTo(0.7, 1.98);
+    suvShape.lineTo(-1.85, 1.98);
+    suvShape.lineTo(-2.3, 1.32);
+    suvShape.closePath();
+
+    const suvGeo = new THREE.ExtrudeGeometry(suvShape, { depth: 2.05, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.14, bevelThickness: 0.14 });
+    suvGeo.rotateY(Math.PI / 2);
+    suvGeo.translate(-1.025, 0, 0);
+    const suvBody = new THREE.Mesh(suvGeo, paintMat);
+    suvBody.castShadow = true;
+    bodyGroup.add(suvBody);
+
+    const glassCabin = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.56, 2.35), glassMat);
+    glassCabin.position.set(0, 1.62, -0.35);
+    bodyGroup.add(glassCabin);
+
+    const bullBar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.38, 0.25), darkMat);
+    bullBar.position.set(0, 0.85, 2.48);
+    bodyGroup.add(bullBar);
+
+    const roofRack = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.12, 2.0), darkMat);
+    roofRack.position.set(0, 2.15, -0.5);
+    bodyGroup.add(roofRack);
+
+    [[-1.32, 0.64, 1.55], [1.32, 0.64, 1.55], [-1.32, 0.64, -1.55], [1.32, 0.64, -1.55]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.64, 0.48, 0x111827, 0xcbd5e1));
+    });
+  } else if (ferrariTemplate) {
+    // PHOTOREALISTIC FERRARI 458 GTB (.GLB) customized per class (apex, viper, touge, phantom)!
+    const model = ferrariTemplate.clone();
+    model.rotation.y = Math.PI;
+    model.scale.set(1.14, 1.14, 1.14);
+
+    const customBodyMat = enhanceWithFresnelAndSSS(
+      new THREE.MeshPhysicalMaterial({
+        color: colorHex,
+        metalness: 0.72,
+        roughness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06
+      }),
+      colorHex,
+      colorHex
+    );
+    const rimColor = carId === 'touge' ? 0xfacc15 : carId === 'viper' ? 0x1e293b : 0xe2e8f0;
+    const customRimMat = new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.9, roughness: 0.18 });
+
+    const glbWheels = [];
+    model.traverse((child) => {
+      if (child.isMesh) {
+        if (child.name === 'body') {
+          child.material = customBodyMat;
+        } else if (child.name && child.name.startsWith('rim_')) {
+          child.material = customRimMat;
+        }
+      }
+      if (child.name && child.name.startsWith('wheel_')) {
+        glbWheels.push(child);
       }
     });
-    const saucer = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.2, 2.75, 0.72, 28),
-      new THREE.MeshStandardMaterial({ map: ufoTex, roughness: 0.3 })
-    );
-    saucer.position.y = 0.88;
-    saucer.castShadow = true;
-    bodyGroup.add(saucer);
+    bodyGroup.add(model);
 
-    const underBowl = new THREE.Mesh(new THREE.SphereGeometry(2.0, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x818cf8, roughness: 0.4 }));
-    underBowl.position.y = 0.65;
-    bodyGroup.add(underBowl);
+    // Class-specific Carbon GT Aero Kits!
+    if (carId === 'viper' || carId === 'touge' || carId === 'phantom') {
+      const wingHeight = carId === 'touge' ? 1.48 : 1.36;
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.06, 0.42), darkMat);
+      wing.position.set(0, wingHeight, -2.28);
+      wing.rotation.x = -0.1;
+      wing.castShadow = true;
+      bodyGroup.add(wing);
 
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      bulb.position.set(Math.cos(a) * 2.15, 1.24, Math.sin(a) * 2.15);
-      bodyGroup.add(bulb);
+      [-0.68, 0.68].forEach((sx) => {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.06, wingHeight - 0.9, 0.18), darkMat);
+        strut.position.set(sx, (wingHeight + 0.9) / 2, -2.22);
+        bodyGroup.add(strut);
+      });
+
+      const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.06, 0.45), darkMat);
+      splitter.position.set(0, 0.2, 2.48);
+      bodyGroup.add(splitter);
     }
 
-    addCartoonDriver(bodyGroup, 1.0, 0, 0x38bdf8, 0xfef08a, 'alien');
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.3, 20, 16, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
-    dome.position.y = 1.22;
-    bodyGroup.add(dome);
+    if (carId === 'phantom') {
+      const roofScoop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.22, 0.95), darkMat);
+      roofScoop.position.set(0, 1.38, -0.35);
+      bodyGroup.add(roofScoop);
+    }
 
-    [[-1.6, 0.45, 1.2], [1.6, 0.45, 1.2], [-1.6, 0.45, -1.2], [1.6, 0.45, -1.2]].forEach(([wx, wy, wz]) => {
-      const w = addChunkyWheel(group, wx, wy, wz, 0.35, 0.2, 0x00f0ff, 0x38bdf8);
-      w.steerGroup.visible = false;
-      wheels.push(w);
-    });
-  } else if (carId === 'titan') {
-    // MONSTER BUS ("BUGGED" style) — Cream & Red Kombi Bus lifted on massive monster tires with visible axles!
-    const busShape = new THREE.Shape();
-    busShape.moveTo(-2.15, 1.15);
-    busShape.lineTo(2.15, 1.15);
-    busShape.lineTo(2.25, 2.0);
-    busShape.lineTo(1.9, 2.85);
-    busShape.lineTo(-2.05, 2.85);
-    busShape.lineTo(-2.15, 2.0);
-    busShape.closePath();
-
-    const busGeo = new THREE.ExtrudeGeometry(busShape, { depth: 2.1, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.14, bevelThickness: 0.14 });
-    busGeo.rotateY(Math.PI / 2);
-    busGeo.translate(-1.05, 0, 0);
-
-    const busBody = new THREE.Mesh(busGeo, new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 }));
-    busBody.castShadow = true;
-    bodyGroup.add(busBody);
-
-    // Painted lower stripe
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.72, 4.6), paintMat);
-    stripe.position.set(0, 1.55, 0);
-    bodyGroup.add(stripe);
-
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.55, 0.18), glassMat);
-    windshield.position.set(0, 2.45, 2.15);
-    windshield.rotation.x = -0.2;
-    bodyGroup.add(windshield);
-
-    // Visible lifted suspension axles
-    [1.55, -1.55].forEach((az) => {
-      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.1, 10), darkMat);
-      axle.rotation.z = Math.PI / 2;
-      axle.position.set(0, 0.85, az);
-      group.add(axle);
-    });
-
-    addCartoonDriver(bodyGroup, 1.85, 0.9, 0xf97316, 0x0f172a);
-
-    [[-1.65, 0.85, 1.55], [1.65, 0.85, 1.55], [-1.65, 0.85, -1.55], [1.65, 0.85, -1.55]].forEach(([wx, wy, wz]) => {
-      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.85, 0.68, 0x111827, colorHex));
-    });
-  } else if (carId === 'touge') {
-    // ROVER 6X6 — Sloped wedge nose with Planet/Rocket decal, 6 chunky orange wheels & astronaut!
-    const wedgeShape = new THREE.Shape();
-    wedgeShape.moveTo(-2.2, 0.45);
-    wedgeShape.lineTo(2.35, 0.45);
-    wedgeShape.lineTo(2.35, 0.75);
-    wedgeShape.lineTo(0.4, 1.25);
-    wedgeShape.lineTo(-2.1, 1.25);
-    wedgeShape.closePath();
-
-    const wedgeGeo = new THREE.ExtrudeGeometry(wedgeShape, { depth: 1.9, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.1, bevelThickness: 0.1 });
-    wedgeGeo.rotateY(Math.PI / 2);
-    wedgeGeo.translate(-0.95, 0, 0);
-
-    const hull = new THREE.Mesh(wedgeGeo, new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 }));
-    hull.castShadow = true;
-    bodyGroup.add(hull);
-
-    // Planet & Rocket hood decal
-    const decalTex = createDecalTexture('#1e3a8a', (ctx) => {
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.arc(128, 128, 56, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 10;
-      ctx.beginPath();
-      ctx.ellipse(128, 128, 95, 28, -0.35, 0, Math.PI * 2);
-      ctx.stroke();
-    });
-    const hoodDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshStandardMaterial({ map: decalTex }));
-    hoodDecal.rotation.x = -Math.PI / 2 + 0.25;
-    hoodDecal.position.set(0, 1.06, 1.35);
-    bodyGroup.add(hoodDecal);
-
-    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 8), goldMat);
-    antenna.position.set(-0.7, 1.85, -1.8);
-    bodyGroup.add(antenna);
-
-    addCartoonDriver(bodyGroup, 1.15, -0.25, 0xf8fafc, 0xf97316);
-
-    [
-      [-1.35, 0.56, 1.6], [1.35, 0.56, 1.6],
-      [-1.35, 0.56, 0.0], [1.35, 0.56, 0.0],
-      [-1.35, 0.56, -1.6], [1.35, 0.56, -1.6]
-    ].forEach(([wx, wy, wz]) => {
-      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.56, 0.45, 0xf97316, colorHex));
-    });
-  } else if (carId === 'viper') {
-    // CYBER POD — Smooth rounded white/cyan pod + hollow glowing ring wheels + robot driver!
-    const podShape = new THREE.Shape();
-    podShape.moveTo(-2.1, 0.45);
-    podShape.quadraticCurveTo(-2.4, 0.9, -1.6, 1.15);
-    podShape.lineTo(0.8, 1.15);
-    podShape.quadraticCurveTo(2.4, 1.0, 2.45, 0.6);
-    podShape.lineTo(2.2, 0.4);
-    podShape.closePath();
-
-    const podGeo = new THREE.ExtrudeGeometry(podShape, { depth: 1.7, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.18, bevelThickness: 0.18 });
-    podGeo.rotateY(Math.PI / 2);
-    podGeo.translate(-0.85, 0, 0);
-
-    const pod = new THREE.Mesh(podGeo, whiteMat);
-    pod.castShadow = true;
-    bodyGroup.add(pod);
-
-    const cyanCanopy = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14), new THREE.MeshStandardMaterial({ color: 0x00f0ff, roughness: 0.15, metalness: 0.3 }));
-    cyanCanopy.scale.set(0.9, 0.42, 1.65);
-    cyanCanopy.position.set(0, 1.05, 0.75);
-    bodyGroup.add(cyanCanopy);
-
-    addCartoonDriver(bodyGroup, 0.95, -0.35, 0xe2e8f0, 0x00f0ff, 'robot');
-
-    [[-1.3, 0.66, 1.45], [1.3, 0.66, 1.45], [-1.3, 0.66, -1.45], [1.3, 0.66, -1.45]].forEach(([wx, wy, wz]) => {
-      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.66, 0.42, 0x38bdf8, 0x00f0ff, true));
+    // Bind GLB wheel meshes to spinGroup so they rotate smoothly while driving
+    glbWheels.forEach((gw) => {
+      wheels.push({ steerGroup: new THREE.Group(), spinGroup: gw });
     });
   } else {
-    // HOTROD BUGGY (Image 2 Red Buggy) — Rounded fenders, black roll-cage bumper, 6 curved golden pipes!
-    const mainTub = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.7, 4.1), paintMat);
-    mainTub.position.set(0, 0.75, 0);
-    mainTub.castShadow = true;
-    bodyGroup.add(mainTub);
-
-    // Rounded bulging wheel fenders!
-    [[-0.95, 0.8, 1.35], [0.95, 0.8, 1.35], [-1.0, 0.9, -1.35], [1.0, 0.9, -1.35]].forEach(([fx, fy, fz]) => {
-      const fender = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 12), paintMat);
-      fender.scale.set(0.65, 0.75, 1.25);
-      fender.position.set(fx, fy, fz);
-      fender.castShadow = true;
-      bodyGroup.add(fender);
-    });
-
-    // Black front roll-cage bumper
-    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.55, 0.35), darkMat);
-    bumper.position.set(0, 0.68, 2.22);
-    bodyGroup.add(bumper);
-
-    // Exposed V8 Supercharger
-    const blower = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.85), darkMat);
-    blower.position.set(0, 1.28, 1.15);
-    bodyGroup.add(blower);
-
-    // 3+3 Curved Golden Exhaust Pipes sweeping up!
-    [-1.08, 1.08].forEach((x) => {
-      [-0.7, -1.15, -1.6].forEach((z, idx) => {
-        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.1 + idx * 0.18, 10), goldMat);
-        pipe.position.set(x, 1.25 + idx * 0.14, z);
-        pipe.rotation.z = x > 0 ? -0.45 : 0.45;
-        pipe.rotation.x = -0.35;
-        bodyGroup.add(pipe);
-      });
-    });
-
-    addCartoonDriver(bodyGroup, 0.95, -0.25, 0xff007f, 0xfacc15);
-
-    [[-1.35, 0.55, 1.55], [1.35, 0.55, 1.55], [-1.4, 0.7, -1.55], [1.4, 0.7, -1.55]].forEach(([wx, wy, wz], idx) => {
-      const r = idx >= 2 ? 0.7 : 0.55;
-      wheels.push(addChunkyWheel(group, wx, wy, wz, r, 0.48, 0x0f172a, 0xf8fafc));
+    // Fallback realistic GT coupe while ferrari.glb loads
+    const gtShape = new THREE.Shape();
+    gtShape.moveTo(-2.35, 0.25);
+    gtShape.lineTo(2.45, 0.25);
+    gtShape.lineTo(2.4, 0.62);
+    gtShape.lineTo(0.85, 0.85);
+    gtShape.lineTo(0.15, 1.25);
+    gtShape.lineTo(-1.1, 1.24);
+    gtShape.lineTo(-2.35, 0.82);
+    gtShape.closePath();
+    const gtGeo = new THREE.ExtrudeGeometry(gtShape, { depth: 2.0, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.14, bevelThickness: 0.14 });
+    gtGeo.rotateY(Math.PI / 2);
+    gtGeo.translate(-1.0, 0, 0);
+    bodyGroup.add(new THREE.Mesh(gtGeo, paintMat));
+    [[-1.15, 0.44, 1.5], [1.15, 0.44, 1.5], [-1.15, 0.44, -1.5], [1.15, 0.44, -1.5]].forEach(([wx, wy, wz]) => {
+      wheels.push(addChunkyWheel(group, wx, wy, wz, 0.44, 0.34, 0x111827, 0xe2e8f0));
     });
   }
 
