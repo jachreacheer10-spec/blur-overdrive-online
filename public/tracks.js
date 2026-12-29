@@ -899,17 +899,23 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     }
   }
 
-  // Real Planar Reflection Mirror beneath semi-transparent PBR floor!
+  // Real Planar Reflection Mirror beneath semi-transparent PBR floor (with safe fallback)
+  let hasReflector = false;
   if (typeof THREE.Reflector === 'function') {
-    const mirror = new THREE.Reflector(new THREE.PlaneGeometry(2400, 2400), {
-      clipBias: 0.003,
-      textureWidth: 512,
-      textureHeight: 512,
-      color: 0x64748b
-    });
-    mirror.rotation.x = -Math.PI / 2;
-    mirror.position.y = -0.38;
-    scene.add(mirror);
+    try {
+      const mirror = new THREE.Reflector(new THREE.PlaneGeometry(2400, 2400), {
+        clipBias: 0.003,
+        textureWidth: 512,
+        textureHeight: 512,
+        color: 0x64748b
+      });
+      mirror.rotation.x = -Math.PI / 2;
+      mirror.position.y = -0.38;
+      scene.add(mirror);
+      hasReflector = true;
+    } catch (e) {
+      hasReflector = false;
+    }
   }
 
   const floorPbr = createFloorPBRMaps(cfg);
@@ -924,8 +930,8 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
       metalness: 0.1,
       clearcoat: 0.9,
       clearcoatRoughness: 0.12,
-      transparent: typeof THREE.Reflector === 'function',
-      opacity: typeof THREE.Reflector === 'function' ? 0.78 : 1.0
+      transparent: hasReflector,
+      opacity: hasReflector ? 0.78 : 1.0
     })
   );
   ground.rotation.x = -Math.PI / 2;

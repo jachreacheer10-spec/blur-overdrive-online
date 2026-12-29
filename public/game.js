@@ -1207,9 +1207,12 @@ function init3DScene(room, grid) {
   scene = new THREE.Scene();
 
   camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.5, 2200);
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  if (renderer) {
+    renderer.dispose();
+  }
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1220,8 +1223,8 @@ function init3DScene(room, grid) {
   const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
   dirLight.position.set(220, 380, 180);
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.width = 2048;
-  dirLight.shadow.mapSize.height = 2048;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
   dirLight.shadow.camera.near = 20;
   dirLight.shadow.camera.far = 1400;
   const d = 650;
@@ -1241,64 +1244,66 @@ function init3DScene(room, grid) {
   trackCausticsTex = built.causticsTex || null;
   document.getElementById('hud-stage').textContent = built.trackName;
 
-  // Emissive Bloom + Cinematic Color Grading Post-Processing
+  // Emissive Bloom + Cinematic Color Grading Post-Processing (with safe fallback)
   composer = null;
-  if (typeof THREE.EffectComposer === 'function' && typeof THREE.UnrealBloomPass === 'function') {
-    composer = new THREE.EffectComposer(renderer);
-    composer.addPass(new THREE.RenderPass(scene, camera));
-    const bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.46,
-      0.58,
-      0.76
-    );
-    composer.addPass(bloomPass);
+  try {
+    if (typeof THREE.EffectComposer === 'function' && typeof THREE.UnrealBloomPass === 'function') {
+      composer = new THREE.EffectComposer(renderer);
+      composer.addPass(new THREE.RenderPass(scene, camera));
+      const bloomPass = new THREE.UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        0.46,
+        0.58,
+        0.76
+      );
+      composer.addPass(bloomPass);
 
-    if (typeof THREE.ShaderPass === 'function') {
-      const ColorGradingShader = {
-        uniforms: { tDiffuse: { value: null } },
-        vertexShader: `
-          varying vec2 vUv;
-          void main() {
-            vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: `
-          uniform sampler2D tDiffuse;
-          varying vec2 vUv;
-          void main() {
-            vec4 tex = texture2D(tDiffuse, vUv);
-            vec3 c = tex.rgb;
-            // S-curve contrast
-            c = clamp((c - 0.5) * 1.07 + 0.5, 0.0, 1.0);
-            // Vibrance / Saturation boost
-            float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-            c = mix(vec3(lum), c, 1.14);
-            // Split-tone color grading (cool shadows, warm highlights)
-            vec3 shadowTint = vec3(0.95, 0.99, 1.06);
-            vec3 highlightTint = vec3(1.04, 1.01, 0.96);
-            c *= mix(shadowTint, highlightTint, smoothstep(0.15, 0.85, lum));
-            // Subtle lens vignette
-            float dist = distance(vUv, vec2(0.5));
-            c *= 1.0 - smoothstep(0.42, 0.92, dist) * 0.16;
-            gl_FragColor = vec4(c, tex.a);
-          }
-        `
-      };
-      const gradePass = new THREE.ShaderPass(ColorGradingShader);
-      gradePass.renderToScreen = true;
-      composer.addPass(gradePass);
+      if (typeof THREE.ShaderPass === 'function') {
+        const ColorGradingShader = {
+          uniforms: { tDiffuse: { value: null } },
+          vertexShader: `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform sampler2D tDiffuse;
+            varying vec2 vUv;
+            void main() {
+              vec4 tex = texture2D(tDiffuse, vUv);
+              vec3 c = tex.rgb;
+              c = clamp((c - 0.5) * 1.07 + 0.5, 0.0, 1.0);
+              float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+              c = mix(vec3(lum), c, 1.14);
+              vec3 shadowTint = vec3(0.95, 0.99, 1.06);
+              vec3 highlightTint = vec3(1.04, 1.01, 0.96);
+              c *= mix(shadowTint, highlightTint, smoothstep(0.15, 0.85, lum));
+              float dist = distance(vUv, vec2(0.5));
+              c *= 1.0 - smoothstep(0.42, 0.92, dist) * 0.16;
+              gl_FragColor = vec4(c, tex.a);
+            }
+          `
+        };
+        const gradePass = new THREE.ShaderPass(ColorGradingShader);
+        gradePass.renderToScreen = true;
+        composer.addPass(gradePass);
+      }
     }
+  } catch (e) {
+    composer = null;
   }
 
   // Generate metallic environment reflections from sky & floor
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  envScene.background = scene.background;
-  envScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.5));
-  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-  pmrem.dispose();
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = scene.background;
+    envScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.5));
+    scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+    pmrem.dispose();
+  } catch (e) {}
 
   remoteCars.clear();
   projectiles = [];
@@ -2008,7 +2013,12 @@ function gameLoop() {
   }
 
   if (composer) {
-    composer.render();
+    try {
+      composer.render();
+    } catch (e) {
+      composer = null;
+      renderer.render(scene, camera);
+    }
   } else {
     renderer.render(scene, camera);
   }
