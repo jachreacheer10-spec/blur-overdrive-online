@@ -337,60 +337,115 @@ function createCheckeredTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-function createFloorTexture(cfg) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
+function createFloorPBRMaps(cfg) {
+  const size = 256;
+  const heightField = new Float32Array(size * size);
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = size;
+  diffCanvas.height = size;
+  const ctx = diffCanvas.getContext('2d');
   ctx.fillStyle = '#' + cfg.floor.toString(16).padStart(6, '0');
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, size, size);
 
   if (cfg.propType === 'toys') {
-    // Warm honey-oak wooden plank floor for Andy's bedroom
-    ctx.strokeStyle = 'rgba(92, 51, 23, 0.35)';
-    ctx.lineWidth = 4;
-    for (let y = 0; y < 512; y += 64) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
-      const offset = (y / 64) % 2 === 0 ? 0 : 128;
-      for (let x = offset; x < 512; x += 256) {
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 64); ctx.stroke();
+    ctx.strokeStyle = 'rgba(92, 51, 23, 0.42)';
+    ctx.lineWidth = 3;
+    for (let y = 0; y < size; y += 32) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
+      const off = (y / 32) % 2 === 0 ? 0 : 64;
+      for (let x = off; x < size; x += 128) {
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke();
       }
     }
   } else if (cfg.propType === 'kitchen' || cfg.propType === 'bathroom') {
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    for (let y = 0; y < 512; y += 64) {
-      for (let x = 0; x < 512; x += 64) {
-        if (((x + y) / 64) % 2 === 0) ctx.fillRect(x, y, 64, 64);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    for (let y = 0; y < size; y += 32) {
+      for (let x = 0; x < size; x += 32) {
+        if (((x + y) / 32) % 2 === 0) ctx.fillRect(x, y, 32, 32);
       }
     }
   } else if (cfg.propType === 'furniture' || cfg.propType === 'study' || cfg.propType === 'boxes') {
-    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-    ctx.lineWidth = 3;
-    for (let y = 0; y < 512; y += 48) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(512, y);
-      ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.24)';
+    ctx.lineWidth = 2;
+    for (let y = 0; y < size; y += 24) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
     }
   } else if (cfg.propType === 'arcade') {
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
     ctx.lineWidth = 2;
-    for (let i = 0; i < 512; i += 64) {
-      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
-    }
-  } else {
-    for (let i = 0; i < 4000; i++) {
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
+    for (let i = 0; i < size; i += 32) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, size); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(size, i); ctx.stroke();
     }
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(28, 28);
-  return tex;
+  const dImg = ctx.getImageData(0, 0, size, size);
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d');
+  const rImg = rCtx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = y * size + x;
+      const n = smoothNoise(x * 0.14, y * 0.14) * 0.7 + hash2D(x, y) * 0.3;
+      const seam = (x % 32 < 2 || y % 32 < 2) ? 0.0 : 1.0;
+      heightField[idx] = n * 0.5 + seam * 0.5;
+      const p = idx * 4;
+      const rv = Math.floor(60 + (1 - seam) * 140 + n * 50);
+      rImg.data[p] = rImg.data[p + 1] = rImg.data[p + 2] = rv;
+      rImg.data[p + 3] = 255;
+      dImg.data[p] = Math.min(255, Math.max(0, dImg.data[p] + (n - 0.5) * 16));
+      dImg.data[p + 1] = Math.min(255, Math.max(0, dImg.data[p + 1] + (n - 0.5) * 16));
+      dImg.data[p + 2] = Math.min(255, Math.max(0, dImg.data[p + 2] + (n - 0.5) * 16));
+    }
+  }
+  ctx.putImageData(dImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const normCanvas = document.createElement('canvas');
+  normCanvas.width = size;
+  normCanvas.height = size;
+  const nCtx = normCanvas.getContext('2d');
+  const nImg = nCtx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (heightField[y * size + ((x + 1) % size)] - heightField[y * size + ((x - 1 + size) % size)]) * 2.0;
+      const dy = (heightField[((y + 1) % size) * size + x] - heightField[((y - 1 + size) % size) * size + x]) * 2.0;
+      const len = Math.hypot(dx, dy, 1.0);
+      const p = (y * size + x) * 4;
+      nImg.data[p] = Math.floor(((-dx / len) * 0.5 + 0.5) * 255);
+      nImg.data[p + 1] = Math.floor(((-dy / len) * 0.5 + 0.5) * 255);
+      nImg.data[p + 2] = Math.floor(((1.0 / len) * 0.5 + 0.5) * 255);
+      nImg.data[p + 3] = 255;
+    }
+  }
+  nCtx.putImageData(nImg, 0, 0);
+
+  const wrap = (c) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(32, 32);
+    t.anisotropy = 4;
+    return t;
+  };
+  return { map: wrap(diffCanvas), normalMap: wrap(normCanvas), roughnessMap: wrap(roughCanvas) };
+}
+
+function createVolumetricRayTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 128, 4, 64, 128, 64);
+  grad.addColorStop(0, 'rgba(255, 250, 230, 0.24)');
+  grad.addColorStop(0.5, 'rgba(255, 250, 230, 0.08)');
+  grad.addColorStop(1, 'rgba(255, 250, 230, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 256);
+  return new THREE.CanvasTexture(c);
 }
 
 function createSkyDomeTexture(cfg) {
@@ -844,24 +899,57 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     }
   }
 
-  // Planar-reflective glossy floor with procedural texture
-  const floorTex = createFloorTexture(cfg);
+  // Real Planar Reflection Mirror beneath semi-transparent PBR floor!
+  if (typeof THREE.Reflector === 'function') {
+    const mirror = new THREE.Reflector(new THREE.PlaneGeometry(2400, 2400), {
+      clipBias: 0.003,
+      textureWidth: 512,
+      textureHeight: 512,
+      color: 0x64748b
+    });
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.position.y = -0.38;
+    scene.add(mirror);
+  }
+
+  const floorPbr = createFloorPBRMaps(cfg);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(3600, 3600),
     new THREE.MeshPhysicalMaterial({
-      map: floorTex,
-      roughness: 0.22,
-      metalness: 0.15,
+      map: floorPbr.map,
+      normalMap: floorPbr.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughnessMap: floorPbr.roughnessMap,
+      roughness: 0.45,
+      metalness: 0.1,
       clearcoat: 0.9,
       clearcoatRoughness: 0.12,
-      reflectivity: 0.95,
-      envMapIntensity: 1.5
+      transparent: typeof THREE.Reflector === 'function',
+      opacity: typeof THREE.Reflector === 'function' ? 0.78 : 1.0
     })
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.35;
+  ground.position.y = -0.34;
   ground.receiveShadow = true;
   scene.add(ground);
+
+  // Soft Volumetric Light Shafts (zero hard polygon edges!)
+  const rayTex = createVolumetricRayTexture();
+  const rayMat = new THREE.MeshBasicMaterial({
+    map: rayTex,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  [[-260, -240], [280, -160], [-180, 260], [260, 280]].forEach(([rx, rz]) => {
+    const ray = new THREE.Mesh(new THREE.PlaneGeometry(240, 420), rayMat);
+    ray.position.set(rx, 170, rz);
+    ray.rotation.z = 0.22;
+    ray.rotation.y = Math.atan2(rx, rz);
+    scene.add(ray);
+  });
 
   // Animated Water Caustics only on wet/water rooms (Bathroom, Kitchen, Garden)
   let causticsTex = null;
@@ -920,8 +1008,27 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
   scene.add(buildRibbonMesh(leftCurbPts, 1.4, 0.08, curbMat, true, bankAngles));
   scene.add(buildRibbonMesh(rightCurbPts, 1.4, 0.08, curbMat, true, bankAngles));
 
-  // Guardrail posts & elevated track supports (aligned with banked edges!)
+  // Procedural Instancing (THREE.InstancedMesh) for Guardrails, Bridge Pillars & Scattered Room Details!
   const colliders = [];
+  const railGeo = new THREE.BoxGeometry(0.9, 1.8, 11.5);
+  const railMatA = new THREE.MeshStandardMaterial({
+    color: cfg.railA,
+    emissive: cfg.propType === 'arcade' ? cfg.railA : 0x000000,
+    emissiveIntensity: cfg.propType === 'arcade' ? 0.65 : 0,
+    roughness: 0.32
+  });
+  const railMatB = new THREE.MeshStandardMaterial({
+    color: cfg.railB,
+    emissive: cfg.propType === 'arcade' ? cfg.railB : 0x000000,
+    emissiveIntensity: cfg.propType === 'arcade' ? 0.65 : 0,
+    roughness: 0.32
+  });
+
+  const matricesA = [];
+  const matricesB = [];
+  const pillarMatrices = [];
+  const dummy = new THREE.Object3D();
+
   for (let i = 0; i < points.length - 1; i += 6) {
     const p = points[i];
     const next = points[(i + 1) % points.length];
@@ -929,34 +1036,73 @@ function buildThemedTrack(scene, trackId, powerupTypes) {
     const right = new THREE.Vector3(next.z - p.z, 0, -(next.x - p.x)).normalize();
     const bankY = Math.sin(bankAngles[i]) * (halfRoad + 2.8);
 
-    const railMat = new THREE.MeshStandardMaterial({
-      color: i % 12 === 0 ? cfg.railA : cfg.railB,
-      emissive: cfg.propType === 'arcade' ? (i % 12 === 0 ? cfg.railA : cfg.railB) : 0x000000,
-      emissiveIntensity: cfg.propType === 'arcade' ? 0.55 : 0,
-      roughness: 0.35
-    });
-
     [-1, 1].forEach((side) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 11.5), railMat);
-      rail.position.copy(p).addScaledVector(right, side * (halfRoad + 2.8));
-      rail.position.y = p.y + side * bankY + 0.9;
-      rail.rotation.y = angle;
-      rail.castShadow = true;
-      scene.add(rail);
+      dummy.position.copy(p).addScaledVector(right, side * (halfRoad + 2.8));
+      dummy.position.y = p.y + side * bankY + 0.9;
+      dummy.rotation.set(0, angle, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      if (i % 12 === 0) matricesA.push(dummy.matrix.clone());
+      else matricesB.push(dummy.matrix.clone());
     });
 
-    // Bridge pillars when track is elevated
     if (p.y > 4 && i % 18 === 0) {
-      const pillar = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.2, 2.8, p.y, 10),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
-      );
-      pillar.position.set(p.x, p.y / 2 - 0.3, p.z);
-      pillar.castShadow = true;
-      pillar.receiveShadow = true;
-      scene.add(pillar);
+      dummy.position.set(p.x, p.y / 2 - 0.3, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, p.y, 1);
+      dummy.updateMatrix();
+      pillarMatrices.push(dummy.matrix.clone());
     }
   }
+
+  if (matricesA.length > 0) {
+    const instA = new THREE.InstancedMesh(railGeo, railMatA, matricesA.length);
+    instA.castShadow = true;
+    matricesA.forEach((m, idx) => instA.setMatrixAt(idx, m));
+    scene.add(instA);
+  }
+  if (matricesB.length > 0) {
+    const instB = new THREE.InstancedMesh(railGeo, railMatB, matricesB.length);
+    instB.castShadow = true;
+    matricesB.forEach((m, idx) => instB.setMatrixAt(idx, m));
+    scene.add(instB);
+  }
+  if (pillarMatrices.length > 0) {
+    const pGeo = new THREE.CylinderGeometry(2.2, 2.8, 1, 10);
+    const pMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+    const instP = new THREE.InstancedMesh(pGeo, pMat, pillarMatrices.length);
+    instP.castShadow = true;
+    instP.receiveShadow = true;
+    pillarMatrices.forEach((m, idx) => instP.setMatrixAt(idx, m));
+    scene.add(instP);
+  }
+
+  // Instanced scattered miniature details around the room floor (140 instances in 1 draw call!)
+  const scatterCount = 140;
+  const scatterGeo = new THREE.BoxGeometry(4.5, 2.5, 4.5);
+  const scatterMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+  const scatterInst = new THREE.InstancedMesh(scatterGeo, scatterMat, scatterCount);
+  scatterInst.castShadow = true;
+  const cTmp = new THREE.Color();
+  for (let s = 0; s < scatterCount; s++) {
+    const sx = (hash2D(s, 11) - 0.5) * 1450;
+    const sz = (hash2D(s, 12) - 0.5) * 1450;
+    let onRoad = false;
+    for (let k = 0; k < points.length; k += 8) {
+      const dx = sx - points[k].x;
+      const dz = sz - points[k].z;
+      if (dx * dx + dz * dz < 1600) { onRoad = true; break; }
+    }
+    const sc = onRoad ? 0 : 0.6 + hash2D(s, 13) * 1.4;
+    dummy.position.set(sx, 1.2 * sc - 0.3, sz);
+    dummy.rotation.set(0, hash2D(s, 14) * Math.PI, 0);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    scatterInst.setMatrixAt(s, dummy.matrix);
+    cTmp.setHex(cfg.propColors[s % cfg.propColors.length]);
+    scatterInst.setColorAt(s, cTmp);
+  }
+  scene.add(scatterInst);
 
   // Checkered Start/Finish Line + Arch with physical side pillars
   const startP = points[0];

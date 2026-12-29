@@ -1241,18 +1241,55 @@ function init3DScene(room, grid) {
   trackCausticsTex = built.causticsTex || null;
   document.getElementById('hud-stage').textContent = built.trackName;
 
-  // Emissive Bloom Post-Processing (UnrealBloomPass) + ACES Filmic
+  // Emissive Bloom + Cinematic Color Grading Post-Processing
   composer = null;
   if (typeof THREE.EffectComposer === 'function' && typeof THREE.UnrealBloomPass === 'function') {
     composer = new THREE.EffectComposer(renderer);
     composer.addPass(new THREE.RenderPass(scene, camera));
     const bloomPass = new THREE.UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.42, // subtle realistic emissive bloom strength
-      0.55, // radius
-      0.78  // threshold so only bright headlights/neon/flames bloom
+      0.46,
+      0.58,
+      0.76
     );
     composer.addPass(bloomPass);
+
+    if (typeof THREE.ShaderPass === 'function') {
+      const ColorGradingShader = {
+        uniforms: { tDiffuse: { value: null } },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D tDiffuse;
+          varying vec2 vUv;
+          void main() {
+            vec4 tex = texture2D(tDiffuse, vUv);
+            vec3 c = tex.rgb;
+            // S-curve contrast
+            c = clamp((c - 0.5) * 1.07 + 0.5, 0.0, 1.0);
+            // Vibrance / Saturation boost
+            float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            c = mix(vec3(lum), c, 1.14);
+            // Split-tone color grading (cool shadows, warm highlights)
+            vec3 shadowTint = vec3(0.95, 0.99, 1.06);
+            vec3 highlightTint = vec3(1.04, 1.01, 0.96);
+            c *= mix(shadowTint, highlightTint, smoothstep(0.15, 0.85, lum));
+            // Subtle lens vignette
+            float dist = distance(vUv, vec2(0.5));
+            c *= 1.0 - smoothstep(0.42, 0.92, dist) * 0.16;
+            gl_FragColor = vec4(c, tex.a);
+          }
+        `
+      };
+      const gradePass = new THREE.ShaderPass(ColorGradingShader);
+      gradePass.renderToScreen = true;
+      composer.addPass(gradePass);
+    }
   }
 
   // Generate metallic environment reflections from sky & floor
