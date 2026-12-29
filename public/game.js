@@ -2131,73 +2131,74 @@ window.addEventListener('resize', () => {
 
 function initGaragePreview() {
   const canvas = document.getElementById('garage-canvas');
-  if (!canvas) return;
-  garageScene = new THREE.Scene();
-  const initW = canvas.parentElement.clientWidth || 500;
-  const initH = canvas.parentElement.clientHeight || 225;
-  garageCam = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 100);
-  garageCam.position.set(6.4, 3.3, 7.0);
-  garageCam.lookAt(0, 1.2, 0);
+  if (!canvas || typeof THREE === 'undefined') return;
+  try {
+    garageScene = new THREE.Scene();
+    const initW = (canvas.parentElement && canvas.parentElement.clientWidth) || 500;
+    const initH = (canvas.parentElement && canvas.parentElement.clientHeight) || 225;
+    garageCam = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 100);
+    garageCam.position.set(6.4, 3.3, 7.0);
+    garageCam.lookAt(0, 1.2, 0);
 
-  garageRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  garageRenderer.setSize(initW, initH, false);
-  garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  garageRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-  garageRenderer.toneMappingExposure = 1.15;
-
-  // Studio Environment Reflections for Realistic Clearcoat & Chrome in Garage
-  const pmrem = new THREE.PMREMGenerator(garageRenderer);
-  const envSc = new THREE.Scene();
-  envSc.background = new THREE.Color(0x1e293b);
-  envSc.add(new THREE.HemisphereLight(0xffffff, 0x0f172a, 2.2));
-  garageScene.environment = pmrem.fromScene(envSc, 0.04).texture;
-  pmrem.dispose();
-
-  garageScene.add(new THREE.AmbientLight(0xffffff, 0.85));
-  garageScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 0.9));
-  const keyLight = new THREE.DirectionalLight(0x00f0ff, 1.1);
-  keyLight.position.set(6, 10, 6);
-  garageScene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight(0xff0055, 0.8);
-  rimLight.position.set(-6, 5, -6);
-  garageScene.add(rimLight);
-
-  // Glowing turntable podium
-  const podium = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.2, 3.5, 0.25, 36),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.2 })
-  );
-  podium.position.y = -0.15;
-  garageScene.add(podium);
-
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(3.25, 0.06, 8, 48),
-    new THREE.MeshBasicMaterial({ color: 0x00f0ff })
-  );
-  ring.rotation.x = Math.PI / 2;
-  garageScene.add(ring);
-
-  updateGaragePreviewCar();
-
-  let lastW = 0;
-  let lastH = 0;
-  function animateGarage() {
-    requestAnimationFrame(animateGarage);
-    if (screens.menu.classList.contains('active')) {
-      const w = canvas.parentElement.clientWidth;
-      const h = canvas.parentElement.clientHeight;
-      if (w > 0 && h > 0 && (w !== lastW || h !== lastH)) {
-        lastW = w;
-        lastH = h;
-        garageCam.aspect = w / h;
-        garageCam.updateProjectionMatrix();
-        garageRenderer.setSize(w, h, false);
-      }
-      if (garageCarGroup) garageCarGroup.rotation.y += 0.012;
-      garageRenderer.render(garageScene, garageCam);
+    try {
+      garageRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    } catch (e) {
+      garageRenderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
     }
+    garageRenderer.setSize(initW, initH, false);
+    garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+
+    garageScene.add(new THREE.AmbientLight(0xffffff, 1.0));
+    garageScene.add(new THREE.HemisphereLight(0xffffff, 0x1e293b, 0.95));
+    const keyLight = new THREE.DirectionalLight(0x00f0ff, 1.15);
+    keyLight.position.set(6, 10, 6);
+    garageScene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0xff0055, 0.85);
+    rimLight.position.set(-6, 5, -6);
+    garageScene.add(rimLight);
+    const frontFill = new THREE.DirectionalLight(0xffffff, 0.7);
+    frontFill.position.set(0, 4, 8);
+    garageScene.add(frontFill);
+
+    // Glowing turntable podium
+    const podium = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2, 3.5, 0.25, 36),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.2 })
+    );
+    podium.position.y = -0.15;
+    garageScene.add(podium);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(3.25, 0.06, 8, 48),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+    );
+    ring.rotation.x = Math.PI / 2;
+    garageScene.add(ring);
+
+    updateGaragePreviewCar();
+
+    let lastW = 0;
+    let lastH = 0;
+    function animateGarage() {
+      requestAnimationFrame(animateGarage);
+      if (screens.menu.classList.contains('active')) {
+        const w = (canvas.parentElement && canvas.parentElement.clientWidth) || 0;
+        const h = (canvas.parentElement && canvas.parentElement.clientHeight) || 0;
+        if (w > 0 && h > 0 && (w !== lastW || h !== lastH)) {
+          lastW = w;
+          lastH = h;
+          garageCam.aspect = w / h;
+          garageCam.updateProjectionMatrix();
+          garageRenderer.setSize(w, h, false);
+        }
+        if (garageCarGroup) garageCarGroup.rotation.y += 0.012;
+        garageRenderer.render(garageScene, garageCam);
+      }
+    }
+    animateGarage();
+  } catch (err) {
+    console.error('Garage preview error:', err);
   }
-  animateGarage();
 }
 
 function updateGaragePreviewCar() {
